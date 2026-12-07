@@ -1,14 +1,27 @@
-import { api, clearTokens, setAccessToken } from "./client";
+import {
+  api,
+  clearTokens,
+  encodeBasicAuth,
+  getActorLabel,
+  getBasicAuth,
+  setSession,
+} from "./client";
 
-/** Validate an atelier Bearer API key via GET /v1/tip. */
-export async function loginWithApiKey(apiKey) {
+/**
+ * SPA admin login (username/password → nginx auth_basic).
+ * Atelier API key stays on the host and is injected by nginx — never entered here.
+ */
+export async function loginWithPassword({ username, password }) {
   if (!api.enabled) throw new Error("API not configured (REACT_APP_API_BASE)");
-  const key = String(apiKey || "").trim();
-  if (!key) throw new Error("API key required");
-  const tip = await api.get("/v1/tip", { accessToken: key });
-  setAccessToken(key);
+  const user = String(username || "").trim();
+  const pass = String(password || "");
+  if (!user || !pass) throw new Error("Username and password required");
+
+  const basicAuth = encodeBasicAuth(user, pass);
+  const tip = await api.get("/v1/tip", { basicAuth });
+  setSession({ basicAuth, actor: user });
   return {
-    actor: "session",
+    actor: user,
     tip: tip?.sha || "",
   };
 }
@@ -17,12 +30,13 @@ export async function logout() {
   clearTokens();
 }
 
-/** Session probe — atelier has no /v1/me; tip proves the key still works. */
+/** Session probe — Basic to nginx; nginx injects atelier Bearer upstream. */
 export async function fetchSession() {
   if (!api.enabled) throw new Error("API not configured");
+  if (!getBasicAuth()) throw new Error("No session");
   const tip = await api.get("/v1/tip");
   return {
-    actor: "session",
+    actor: getActorLabel() || "session",
     tip: tip?.sha || "",
   };
 }

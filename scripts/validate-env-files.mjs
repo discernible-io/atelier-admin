@@ -120,76 +120,33 @@ function validateVars(fileLabel, vars) {
       return null;
     }
   };
-  const hostEndsWith = (value, suffix) => {
-    const u = parse(value);
-    return Boolean(u && (u.hostname === suffix || u.hostname.endsWith(`.${suffix}`)));
-  };
+  // Both tiers publish on :9743 (SPA nginx); PUBLIC_ORIGIN must match DOMAIN/cert CN.
+  if (fileLabel === ".env.main" || fileLabel === ".env.development") {
+    if (fileLabel === ".env.main") {
+      for (const key of ["REACT_APP_PUBLIC_ORIGIN", "REACT_APP_API_BASE"]) {
+        const value = vars[key];
+        if (value && looksLikePlaceholder(value)) {
+          errors.push(fail(fileLabel, key, "looks like a placeholder on main"));
+        }
+      }
+    }
 
-  if (fileLabel === ".env.main") {
-    for (const key of ["REACT_APP_PUBLIC_ORIGIN", "REACT_APP_API_BASE"]) {
-      const value = vars[key];
-      if (value && looksLikePlaceholder(value)) {
-        errors.push(fail(fileLabel, key, "looks like a placeholder on main"));
-      }
-    }
-    {
-      const u = parse(vars.REACT_APP_PUBLIC_ORIGIN);
-      if (u?.port) {
-        errors.push(
-          fail(
-            fileLabel,
-            "REACT_APP_PUBLIC_ORIGIN",
-            "must omit the port on main (HTTPS 443 is implied and must not be displayed)"
-          )
-        );
-      }
-    }
-    if (
-      vars.REACT_APP_PUBLIC_ORIGIN &&
-      !hostEndsWith(vars.REACT_APP_PUBLIC_ORIGIN, "admin.atelier.dihola.io") &&
-      parse(vars.REACT_APP_PUBLIC_ORIGIN)?.hostname !== "admin.atelier.dihola.io"
-    ) {
-      errors.push(
-        fail(
-          fileLabel,
-          "REACT_APP_PUBLIC_ORIGIN",
-          "must be https://admin.atelier.dihola.io on main"
-        )
-      );
-    }
-    // Empty API_BASE = same-origin (nginx/Vite proxies /v1 to the atelier gate).
-    // Non-empty must be the public gate URL.
-    if (vars.REACT_APP_API_BASE) {
-      const api = parse(vars.REACT_APP_API_BASE);
-      if (api?.hostname !== "atelier.dihola.io") {
-        errors.push(
-          fail(fileLabel, "REACT_APP_API_BASE", "must be empty or https://atelier.dihola.io:8787 on main")
-        );
-      }
-      if (api && api.port !== "8787") {
-        errors.push(
-          fail(fileLabel, "REACT_APP_API_BASE", "must use explicit port :8787 when set")
-        );
-      }
-    }
-  }
-
-  if (fileLabel === ".env.development") {
     const pub = parse(vars.REACT_APP_PUBLIC_ORIGIN);
-    if (pub && pub.hostname !== "admin.atelier.dihola.io") {
+    if (pub && pub.hostname !== "admin.dihola.io") {
       errors.push(
         fail(
           fileLabel,
           "REACT_APP_PUBLIC_ORIGIN",
-          "must be https://admin.atelier.dihola.io:9743 on development (align DOMAIN/cert CN)"
+          "must be https://admin.dihola.io:9743 (align DOMAIN/cert CN)"
         )
       );
     }
     if (pub && pub.port !== "9743") {
       errors.push(
-        fail(fileLabel, "REACT_APP_PUBLIC_ORIGIN", "must use explicit port :9743 on development")
+        fail(fileLabel, "REACT_APP_PUBLIC_ORIGIN", "must use explicit port :9743")
       );
     }
+
     // Empty API_BASE preferred (same-origin proxy). If set, must be the public gate.
     if (vars.REACT_APP_API_BASE) {
       const api = parse(vars.REACT_APP_API_BASE);
@@ -198,17 +155,13 @@ function validateVars(fileLabel, vars) {
           fail(
             fileLabel,
             "REACT_APP_API_BASE",
-            "must be empty or https://atelier.dihola.io:8787 until a development API exists"
+            "must be empty or https://atelier.dihola.io:8787"
           )
         );
       }
       if (api && api.port !== "8787") {
         errors.push(
-          fail(
-            fileLabel,
-            "REACT_APP_API_BASE",
-            "must use explicit port :8787 when set"
-          )
+          fail(fileLabel, "REACT_APP_API_BASE", "must use explicit port :8787 when set")
         );
       }
     }

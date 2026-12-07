@@ -28,9 +28,9 @@ if [[ "${EUID:-0}" -ne 0 ]]; then
   exit 1
 fi
 
-INFRA_REPO="${INFRA_REPO:-/home/dedalo43/infra}"
-APP_DIR="${APP_DIR:-/home/dedalo43/atelier-admin-app}"
-CERT_PRIMARY="${CERT_PRIMARY:-admin.atelier.dihola.io}"
+INFRA_REPO="${INFRA_REPO:-/home/dedalo46/infra}"
+APP_DIR="${APP_DIR:-/home/dedalo46/atelier-admin-app}"
+CERT_PRIMARY="${CERT_PRIMARY:-admin.dihola.io}"
 
 # shellcheck source=/dev/null
 source "$INFRA_REPO/infra-env-helper.sh"
@@ -40,7 +40,7 @@ echo "==> Bootstrap app dir layout"
 
 if [[ "$SKIP_CERT" -eq 0 ]]; then
   echo "==> Let's Encrypt: $CERT_PRIMARY (+ SANs from INFRA_CERT_SAN_DOMAINS)"
-  "$INFRA_REPO/generate-cert-letsencrypt.sh" "$CERT_PRIMARY" "${INFRA_CERT_EMAIL:-admin@dihola.io}"
+  "$INFRA_REPO/generate-cert-letsencrypt.sh" "$CERT_PRIMARY" "${INFRA_CERT_EMAIL:-admin@discernible.io}"
 
   echo "==> Install LE certs into *-app/certs (incl. atelier-admin-app)"
   "$INFRA_REPO/install-certs-to-apps.sh"
@@ -65,7 +65,7 @@ echo "==> Port-forward status"
 echo ""
 echo "Done."
 echo "  Cert app dir: $APP_DIR/certs"
-echo "  Public URL: https://admin.atelier.dihola.io:9743 (development + main share host :9743)"
+echo "  Public URL: https://admin.dihola.io:9743 (development + main share host :9743)"
 echo "  Redeploy admin:  cd ~/atelier-admin && ./scripts/deploy-local-podman.sh"
 echo ""
-echo "Note: ensure admin.atelier.dihola.io + port 9743 are in ~/infra-app/infra-env-helper.sh before first main deploy."
+echo "Note: ensure admin.dihola.io + port 9743 are in ~/infra-app/infra-env-helper.sh before first main deploy."

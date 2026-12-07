@@ -18,7 +18,7 @@ concurrency:
 env:
   DEPLOY_SHA: ${{ github.event.inputs.commit_sha || github.sha }}
   DEPLOY_TIER: ${{ github.ref == 'refs/heads/main' && 'main' || 'development' }}
-  DOMAIN: admin.atelier.dihola.io
+  DOMAIN: admin.dihola.io
   APP_PORT: 9743
   POD_NAME: atelier-admin-pod
   NGINX_CONTAINER_NAME: atelier-admin-nginx
@@ -276,6 +276,26 @@ jobs:
               fi
             done
 
+            # SPA admin Basic auth + atelier Bearer injection (host secrets; not in the image).
+            if [ ! -f ${{ env.APP_DIR }}/secrets/secrets.env ]; then
+              echo "ERROR: missing ${{ env.APP_DIR }}/secrets/secrets.env (ADMIN_USER, ADMIN_PASSWORD, ATELIER_API_KEY)" >&2
+              exit 1
+            fi
+            set -a
+            # shellcheck disable=SC1091
+            . ${{ env.APP_DIR }}/secrets/secrets.env
+            set +a
+            if [ -z "\${ADMIN_USER:-}" ] || [ -z "\${ADMIN_PASSWORD:-}" ] || [ -z "\${ATELIER_API_KEY:-}" ]; then
+              echo "ERROR: ADMIN_USER, ADMIN_PASSWORD, and ATELIER_API_KEY required in secrets.env" >&2
+              exit 1
+            fi
+            HASH=\$(openssl passwd -apr1 "\$ADMIN_PASSWORD")
+            printf '%s:%s\n' "\$ADMIN_USER" "\$HASH" > ${{ env.APP_DIR }}/secrets/htpasswd
+            printf '%s\n' "proxy_set_header Authorization \\"Bearer \${ATELIER_API_KEY}\\";" > ${{ env.APP_DIR }}/secrets/atelier-bearer.inc
+            chmod 644 ${{ env.APP_DIR }}/secrets/htpasswd
+            chmod 600 ${{ env.APP_DIR }}/secrets/atelier-bearer.inc
+            podman unshare chown 101:101 ${{ env.APP_DIR }}/secrets/htpasswd ${{ env.APP_DIR }}/secrets/atelier-bearer.inc || true
+
             podman run -d \
               --log-driver=k8s-file \
               --pod ${{ env.POD_NAME }} \
@@ -283,6 +303,8 @@ jobs:
               --restart=unless-stopped \
               -v ${{ env.APP_DIR }}/certs:/app/certs:ro,Z \
               -v ${{ env.APP_DIR }}/logs/nginx:/var/log/nginx:Z \
+              -v ${{ env.APP_DIR }}/secrets/htpasswd:/etc/nginx/htpasswd:ro,Z \
+              -v ${{ env.APP_DIR }}/secrets/atelier-bearer.inc:/etc/nginx/atelier-bearer.inc:ro,Z \
               ${{ env.REGISTRY }}/${{ env.NGINX_IMAGE_NAME }}:${{ env.DEPLOY_SHA }}-${{ env.DEPLOY_TIER }}
 
             podman container exists ${{ env.NGINX_CONTAINER_NAME }}

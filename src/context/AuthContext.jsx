@@ -8,10 +8,10 @@ import {
 } from "react";
 import {
   fetchSession,
-  loginWithApiKey,
+  loginWithPassword,
   logout as apiLogout,
 } from "../api/auth";
-import { getAccessToken } from "../api/client";
+import { getBasicAuth } from "../api/client";
 import { logError } from "../utils/log";
 
 const AuthContext = createContext(null);
@@ -22,7 +22,7 @@ export function AuthProvider({ children }) {
   const [error, setError] = useState("");
 
   const hydrate = useCallback(async () => {
-    if (!getAccessToken()) {
+    if (!getBasicAuth()) {
       setUser(null);
       setLoading(false);
       return;
@@ -32,7 +32,7 @@ export function AuthProvider({ children }) {
       setUser(session);
       setError("");
     } catch (err) {
-      logError("Failed to hydrate atelier session", { message: err.message });
+      logError("Failed to hydrate atelier admin session", { message: err.message });
       setUser(null);
     } finally {
       setLoading(false);
@@ -43,9 +43,9 @@ export function AuthProvider({ children }) {
     hydrate();
   }, [hydrate]);
 
-  const login = useCallback(async (apiKey) => {
+  const login = useCallback(async (credentials) => {
     setError("");
-    const session = await loginWithApiKey(apiKey);
+    const session = await loginWithPassword(credentials);
     setUser(session);
     return session;
   }, []);

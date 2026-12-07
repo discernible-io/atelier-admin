@@ -31,7 +31,8 @@ export function AdminShell() {
         </nav>
         <div className="sidebar-footer">
           <p className="user-email">
-            {user?.tip ? `tip ${String(user.tip).slice(0, 8)}` : "Authenticated"}
+            {user?.actor || "session"}
+            {user?.tip ? ` · tip ${String(user.tip).slice(0, 8)}` : ""}
           </p>
           <button type="button" className="btn btn-ghost" onClick={() => logout()}>
             Sign out

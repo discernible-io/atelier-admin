@@ -45,8 +45,8 @@ HEALTH_CHECK_INTERVAL="${HEALTH_CHECK_INTERVAL:-5}"
 USE_LOCAL_RESOLVE="${USE_LOCAL_RESOLVE:-1}"
 
 REGISTRY="localhost"
-DOMAIN_MAIN="admin.atelier.dihola.io"
-DOMAIN_DEVELOPMENT="admin.atelier.dihola.io"
+DOMAIN_MAIN="admin.dihola.io"
+DOMAIN_DEVELOPMENT="admin.dihola.io"
 PORT_MAIN=9743
 PORT_DEVELOPMENT=9743
 
@@ -240,6 +240,13 @@ deploy_containers() {
     fi
   done
 
+  echo "==> Render nginx runtime secrets (htpasswd + atelier bearer)"
+  APP_DIR="$APP_DIR" bash "$REPO_ROOT/scripts/render-runtime-secrets.sh"
+  chmod 644 "${APP_DIR}/secrets/htpasswd" || true
+  chmod 600 "${APP_DIR}/secrets/atelier-bearer.inc" || true
+  # nginx runs as uid 101 — readable mounts
+  podman unshare chown 101:101 "${APP_DIR}/secrets/htpasswd" "${APP_DIR}/secrets/atelier-bearer.inc" || true
+
   podman run -d \
     --log-driver=k8s-file \
     --pod "$POD_NAME" \
@@ -247,6 +254,8 @@ deploy_containers() {
     --restart=unless-stopped \
     -v "${APP_DIR}/certs:/app/certs:ro,Z" \
     -v "${APP_DIR}/logs/nginx:/var/log/nginx:Z" \
+    -v "${APP_DIR}/secrets/htpasswd:/etc/nginx/htpasswd:ro,Z" \
+    -v "${APP_DIR}/secrets/atelier-bearer.inc:/etc/nginx/atelier-bearer.inc:ro,Z" \
     "$NGINX_IMAGE"
 
   podman container exists "$NGINX_CONTAINER_NAME"

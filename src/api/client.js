@@ -1,27 +1,51 @@
 import { API_BASE } from "../config/env";
 import { logFallback } from "../utils/log";
 
-const ACCESS_KEY = "atelier-admin-access";
+const BASIC_KEY = "atelier-admin-basic";
+const ACTOR_KEY = "atelier-admin-actor";
 
-export function getAccessToken() {
+export function getBasicAuth() {
   try {
-    return localStorage.getItem(ACCESS_KEY) || "";
+    return localStorage.getItem(BASIC_KEY) || "";
   } catch {
     return "";
   }
 }
 
-export function setAccessToken(accessToken) {
+export function getActorLabel() {
   try {
-    if (accessToken) localStorage.setItem(ACCESS_KEY, accessToken);
-    else localStorage.removeItem(ACCESS_KEY);
+    return localStorage.getItem(ACTOR_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setSession({ basicAuth, actor }) {
+  try {
+    if (basicAuth) localStorage.setItem(BASIC_KEY, basicAuth);
+    else localStorage.removeItem(BASIC_KEY);
+    const label = String(actor || "").trim();
+    if (label) localStorage.setItem(ACTOR_KEY, label);
+    else localStorage.removeItem(ACTOR_KEY);
   } catch {
     // ignore quota / private mode
   }
 }
 
 export function clearTokens() {
-  setAccessToken("");
+  setSession({ basicAuth: "", actor: "" });
+}
+
+/** Encode SPA admin user/password as HTTP Basic (nginx auth_basic). */
+export function encodeBasicAuth(username, password) {
+  const user = String(username || "").trim();
+  const pass = String(password || "");
+  const raw = `${user}:${pass}`;
+  if (typeof btoa === "function") {
+    return `Basic ${btoa(raw)}`;
+  }
+  // Node / test fallback
+  return `Basic ${Buffer.from(raw, "utf8").toString("base64")}`;
 }
 
 function parseErrorEnvelope(data, statusFallback) {
@@ -75,8 +99,8 @@ async function request(path, options = {}) {
     headers["Content-Type"] = "application/json";
   }
 
-  const token = options.accessToken ?? getAccessToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const auth = options.basicAuth ?? getBasicAuth();
+  if (auth) headers.Authorization = auth;
 
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
@@ -94,8 +118,12 @@ async function request(path, options = {}) {
         const data = JSON.parse(text);
         ({ message, code, requestId, details } = parseErrorEnvelope(data, message));
       } catch {
-        message = text;
+        // nginx auth_basic often returns plain text / empty HTML
+        if (res.status === 401) message = "Invalid username or password";
+        else message = text.slice(0, 200) || message;
       }
+    } else if (res.status === 401) {
+      message = "Invalid username or password";
     }
     const err = new Error(message);
     err.status = res.status;

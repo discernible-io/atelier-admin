@@ -1,6 +1,6 @@
 import { logFallback } from "../utils/log";
 
-const DEFAULT_PUBLIC_ORIGIN = "https://admin.atelier.dihola.io";
+const DEFAULT_PUBLIC_ORIGIN = "https://admin.dihola.io:9743";
 const DEFAULT_TITLE = "Atelier Admin";
 
 const rawOrigin = import.meta.env.REACT_APP_PUBLIC_ORIGIN;

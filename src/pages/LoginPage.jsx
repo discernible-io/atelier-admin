@@ -8,7 +8,8 @@ export function LoginPage() {
   const { user, login, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [apiKey, setApiKey] = useState("");
+  const [username, setUsername] = useState("admin");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -21,7 +22,7 @@ export function LoginPage() {
     setSubmitting(true);
     setError("");
     try {
-      await login(apiKey);
+      await login({ username, password });
       navigate(location.state?.from?.pathname || "/", { replace: true });
     } catch (err) {
       setError(formatApiError(err, "Could not sign in"));
@@ -35,19 +36,31 @@ export function LoginPage() {
       <form className="login-card" onSubmit={onSubmit}>
         <p className="brand-kicker">Atelier</p>
         <h1>{APP_TITLE}</h1>
-        <p className="muted">Sign in with a Bearer API key from the atelier gate.</p>
+        <p className="muted">
+          Admin panel login. The atelier API key stays on the server — do not paste it here.
+        </p>
         {error ? (
           <p className="form-error" role="alert">
             {error}
           </p>
         ) : null}
         <label>
-          API key
+          User
+          <input
+            type="text"
+            autoComplete="username"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Password
           <input
             type="password"
             autoComplete="current-password"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
             required
             minLength={4}
           />

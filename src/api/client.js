@@ -140,18 +140,19 @@ async function request(path, options = {}) {
   return JSON.parse(text);
 }
 
-const apiEnabled = Boolean(API_BASE) || import.meta.env.DEV;
-if (!API_BASE && import.meta.env.DEV) {
-  logFallback("API enabled via Vite DEV proxy (empty API_BASE)", {
+// Empty API_BASE means same-origin /v1 (nginx injects atelier Bearer; Vite proxies in DEV).
+// Do not treat "" as disabled — production SPA relies on that.
+if (!API_BASE) {
+  logFallback("API using same-origin /v1 (empty API_BASE)", {
     operation: "api.enabled",
     used: "same-origin /v1",
     skipped: "REACT_APP_API_BASE",
+    mode: import.meta.env.MODE,
   });
 }
 
 export const api = {
-  // Empty API_BASE in Vite DEV uses same-origin /v1 (proxied to atelier gate).
-  enabled: apiEnabled,
+  enabled: true,
   get: (path, opts) => request(path, { ...opts, method: "GET" }),
   post: (path, body, opts) =>
     request(path, { ...opts, method: "POST", body: JSON.stringify(body) }),

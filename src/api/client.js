@@ -1,0 +1,132 @@
+import { API_BASE } from "../config/env";
+import { logFallback } from "../utils/log";
+
+const ACCESS_KEY = "atelier-admin-access";
+
+export function getAccessToken() {
+  try {
+    return localStorage.getItem(ACCESS_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setAccessToken(accessToken) {
+  try {
+    if (accessToken) localStorage.setItem(ACCESS_KEY, accessToken);
+    else localStorage.removeItem(ACCESS_KEY);
+  } catch {
+    // ignore quota / private mode
+  }
+}
+
+export function clearTokens() {
+  setAccessToken("");
+}
+
+function parseErrorEnvelope(data, statusFallback) {
+  const nested = data?.error && typeof data.error === "object" ? data.error : null;
+  let message = statusFallback;
+  let code;
+  let requestId;
+  let details;
+
+  if (nested) {
+    const rawMessage = nested.message ?? statusFallback;
+    message = Array.isArray(rawMessage) ? rawMessage.join(", ") : rawMessage;
+    code = nested.code;
+    requestId = data.requestId ?? data.request_id;
+    details = nested.details;
+    if (data.requestId == null && data.request_id != null) {
+      logFallback("Error envelope used snake_case request_id", {
+        operation: "api.parseError",
+        used: "request_id",
+        skipped: "requestId",
+      });
+    }
+    return { message, code, requestId, details };
+  }
+
+  const rawMessage =
+    (typeof data.message === "string" ? data.message : null) ??
+    (typeof data.error === "string" ? data.error : null) ??
+    statusFallback;
+  message = Array.isArray(rawMessage) ? rawMessage.join(", ") : rawMessage;
+  code = data.code;
+  requestId = data.requestId ?? data.request_id;
+  details = data.details;
+
+  logFallback("API error used legacy flat envelope", {
+    operation: "api.parseError",
+    used: "flat",
+    skipped: "error.code/error.message",
+    status: statusFallback,
+  });
+
+  return { message, code, requestId, details };
+}
+
+async function request(path, options = {}) {
+  const headers = {
+    Accept: "application/json",
+    ...options.headers,
+  };
+  if (options.body && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  const token = options.accessToken ?? getAccessToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+  });
+
+  if (!res.ok) {
+    let message = `API ${res.status}`;
+    let code;
+    let requestId;
+    let details;
+    const text = await res.text().catch(() => "");
+    if (text) {
+      try {
+        const data = JSON.parse(text);
+        ({ message, code, requestId, details } = parseErrorEnvelope(data, message));
+      } catch {
+        message = text;
+      }
+    }
+    const err = new Error(message);
+    err.status = res.status;
+    if (code) err.code = code;
+    if (requestId) err.requestId = requestId;
+    if (details != null) err.details = details;
+    if (res.status === 401) clearTokens();
+    throw err;
+  }
+
+  if (res.status === 204) return null;
+  const text = await res.text();
+  if (!text) return null;
+  return JSON.parse(text);
+}
+
+const apiEnabled = Boolean(API_BASE) || import.meta.env.DEV;
+if (!API_BASE && import.meta.env.DEV) {
+  logFallback("API enabled via Vite DEV proxy (empty API_BASE)", {
+    operation: "api.enabled",
+    used: "same-origin /v1",
+    skipped: "REACT_APP_API_BASE",
+  });
+}
+
+export const api = {
+  // Empty API_BASE in Vite DEV uses same-origin /v1 (proxied to atelier gate).
+  enabled: apiEnabled,
+  get: (path, opts) => request(path, { ...opts, method: "GET" }),
+  post: (path, body, opts) =>
+    request(path, { ...opts, method: "POST", body: JSON.stringify(body) }),
+  patch: (path, body, opts) =>
+    request(path, { ...opts, method: "PATCH", body: JSON.stringify(body) }),
+};

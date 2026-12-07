@@ -1,0 +1,319 @@
+name: Deploy atelier-admin
+
+on:
+  push:
+    branches: [ main, development ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: 'Commit SHA to deploy (must equal the dispatch head SHA, or omit)'
+        required: false
+        default: ''
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DEPLOY_SHA: ${{ github.event.inputs.commit_sha || github.sha }}
+  DEPLOY_TIER: ${{ github.ref == 'refs/heads/main' && 'main' || 'development' }}
+  DOMAIN: admin.atelier.dihola.io
+  APP_PORT: 9743
+  POD_NAME: atelier-admin-pod
+  NGINX_CONTAINER_NAME: atelier-admin-nginx
+  # SPA-only: no APP_CONTAINER / api.Dockerfile — nginx is the sole runtime (TLS + static).
+  REGISTRY: ghcr.io
+  NGINX_IMAGE_NAME: ${{ github.repository }}/atelier-admin-nginx
+  HEALTH_CHECK_TIMEOUT: 120
+  HEALTH_CHECK_INTERVAL: 5
+  NODE_VERSION: 22.23.4
+
+jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      TZ: UTC
+      LANG: C.UTF-8
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Enforce minimum package age
+        run: node scripts/enforce-minimum-package-age.js
+
+      - name: Validate public env files
+        run: node scripts/validate-env-files.mjs
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Run tests
+        run: npm test
+
+      - name: Lint (env validation)
+        run: npm run lint
+
+  build-images:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Guard deploy ref
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.commit_sha != '' && github.event.inputs.commit_sha != github.sha
+        run: |
+          echo "::error::commit_sha must be omitted or equal to the dispatch head SHA (${{ github.sha }})"
+          exit 1
+
+      - name: Validate commit SHA format
+        if: github.event.inputs.commit_sha != ''
+        run: |
+          set -euo pipefail
+          sha="${{ github.event.inputs.commit_sha }}"
+          if ! printf '%s' "$sha" | grep -Eq '^[0-9a-fA-F]{7,40}$'; then
+            echo "::error::commit_sha must be a 7–40 character hexadecimal git ref"
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Secret scan (Gitleaks)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Enforce minimum package age
+        run: node scripts/enforce-minimum-package-age.js
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Run tests
+        run: npm test
+
+      - name: Validate public env files
+        run: node scripts/validate-env-files.mjs
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Nginx image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: ./nginx.Dockerfile
+          push: true
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            APP_BUILD_ENV=${{ env.DEPLOY_TIER }}
+            NODE_ENV=${{ env.DEPLOY_TIER }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.NGINX_IMAGE_NAME }}:${{ env.DEPLOY_SHA }}-${{ env.DEPLOY_TIER }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Trivy scan Nginx image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ env.NGINX_IMAGE_NAME }}:${{ env.DEPLOY_SHA }}-${{ env.DEPLOY_TIER }}
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          ignore-unfixed: true
+
+  test-and-deploy:
+    if: github.event_name != 'pull_request'
+    needs: build-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      SSH_HOST: ${{ github.ref == 'refs/heads/main' && secrets.SSH_HOST_MAIN || secrets.SSH_HOST_DEVELOPMENT }}
+      SSH_USER: ${{ github.ref == 'refs/heads/main' && secrets.SSH_USER_MAIN || secrets.SSH_USER_DEVELOPMENT }}
+      SSH_PRIVATE_KEY: ${{ github.ref == 'refs/heads/main' && secrets.SSH_PRIVATE_KEY_MAIN || secrets.SSH_PRIVATE_KEY_DEVELOPMENT }}
+      SSH_KNOWN_HOSTS: ${{ github.ref == 'refs/heads/main' && secrets.SSH_KNOWN_HOSTS_MAIN || secrets.SSH_KNOWN_HOSTS_DEVELOPMENT }}
+      APP_DIR: /home/${{ github.ref == 'refs/heads/main' && secrets.SSH_USER_MAIN || secrets.SSH_USER_DEVELOPMENT }}/atelier-admin-app
+
+    steps:
+      - name: Validate required SSH secrets
+        run: |
+          set -euo pipefail
+
+          missing=0
+          for var in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do
+            if [ -z "${!var:-}" ]; then
+              echo "::error::${var} is missing or empty for this branch."
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+
+      - name: Install SSH key
+        uses: shimataro/ssh-key-action@87a8f067114a8ce263df83e9ed5c849953548bc3 # v2.8.1
+        with:
+          key: ${{ env.SSH_PRIVATE_KEY }}
+          name: id_rsa
+          known_hosts: ${{ env.SSH_KNOWN_HOSTS }}
+
+      - name: Validate SSH host key
+        run: |
+          set -euo pipefail
+
+          if ! ssh-keygen -F "${SSH_HOST}" -f ~/.ssh/known_hosts >/dev/null; then
+            echo "::error::SSH_KNOWN_HOSTS does not contain an entry for SSH_HOST."
+            echo "Installed known_hosts fingerprints:"
+            ssh-keygen -lf ~/.ssh/known_hosts || true
+            echo "Live host key fingerprints for SSH_HOST:"
+            ssh-keyscan -T 10 -t ed25519,rsa "${SSH_HOST}" 2>/dev/null | ssh-keygen -lf - || true
+            exit 1
+          fi
+
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "${SSH_USER}@${SSH_HOST}" "true"
+
+      - name: Checkout deploy scripts
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ensure-podman-linger.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Enable systemd linger for rootless Podman
+        run: |
+          ssh ${{ env.SSH_USER }}@${{ env.SSH_HOST }} "DEPLOY_USER=${{ env.SSH_USER }} bash -s" \
+            < scripts/ensure-podman-linger.sh
+
+      - name: Setup directories and login to GHCR
+        env:
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+        run: |
+          ssh ${{ env.SSH_USER }}@${{ env.SSH_HOST }} "mkdir -p ${{ env.APP_DIR }}/{certs,logs,data,nginx,secrets} && mkdir -p ${{ env.APP_DIR }}/logs/nginx && chmod 711 ${{ env.APP_DIR }}/certs && chmod 750 ${{ env.APP_DIR }}/secrets && podman unshare chmod 0775 ${{ env.APP_DIR }}/logs/nginx || true && podman unshare chown -R 101:101 ${{ env.APP_DIR }}/logs/nginx || true"
+          if [ -z "${GHCR_PULL_TOKEN}" ]; then
+            echo "::error::GHCR_PULL_TOKEN secret is missing or empty. Add a PAT with read:packages scope."
+            exit 1
+          fi
+          printf '%s\n' "$GHCR_PULL_TOKEN" | ssh ${{ env.SSH_USER }}@${{ env.SSH_HOST }} \
+            "podman login ${{ env.REGISTRY }} -u ${{ github.actor }} --password-stdin"
+
+      - name: Deploy containers
+        id: deploy
+        run: |
+          ssh ${{ env.SSH_USER }}@${{ env.SSH_HOST }} "
+            set -euxo pipefail
+            cd ${{ env.APP_DIR }}
+
+            podman container exists ${{ env.NGINX_CONTAINER_NAME }} && podman rm -f ${{ env.NGINX_CONTAINER_NAME }} || true
+            podman pod exists ${{ env.POD_NAME }} && podman pod rm -f ${{ env.POD_NAME }} || true
+
+            podman pull ${{ env.REGISTRY }}/${{ env.NGINX_IMAGE_NAME }}:${{ env.DEPLOY_SHA }}-${{ env.DEPLOY_TIER }}
+
+            podman pod create --name ${{ env.POD_NAME }} --restart=unless-stopped -p ${{ env.APP_PORT }}:${{ env.APP_PORT }}
+
+            mkdir -p ${{ env.APP_DIR }}/logs/nginx
+            podman unshare chmod 0775 ${{ env.APP_DIR }}/logs/nginx || true
+            podman unshare chown -R 101:101 ${{ env.APP_DIR }}/logs/nginx || true
+
+            chmod 711 ${{ env.APP_DIR }}/certs || true
+            CERT_DIR=${{ env.APP_DIR }}/certs
+            for f in privkey.pem tls.key; do
+              if [ -f \$CERT_DIR/\$f ]; then
+                podman unshare chown 101:101 \$CERT_DIR/\$f || true
+                podman unshare chmod 600 \$CERT_DIR/\$f || true
+              fi
+            done
+            for f in fullchain.pem chain.pem cert.pem tls.crt; do
+              if [ -f \$CERT_DIR/\$f ]; then
+                podman unshare chown 101:101 \$CERT_DIR/\$f || true
+                podman unshare chmod 644 \$CERT_DIR/\$f || true
+              fi
+            done
+
+            podman run -d \
+              --log-driver=k8s-file \
+              --pod ${{ env.POD_NAME }} \
+              --name ${{ env.NGINX_CONTAINER_NAME }} \
+              --restart=unless-stopped \
+              -v ${{ env.APP_DIR }}/certs:/app/certs:ro,Z \
+              -v ${{ env.APP_DIR }}/logs/nginx:/var/log/nginx:Z \
+              ${{ env.REGISTRY }}/${{ env.NGINX_IMAGE_NAME }}:${{ env.DEPLOY_SHA }}-${{ env.DEPLOY_TIER }}
+
+            podman container exists ${{ env.NGINX_CONTAINER_NAME }}
+            podman inspect ${{ env.NGINX_CONTAINER_NAME }} --format '{{.State.Status}}' | grep -E 'running|created'
+
+            podman ps -a
+            podman logs ${{ env.NGINX_CONTAINER_NAME }} || true
+          "
+
+      - name: Verify deployment
+        env:
+          DOMAIN: ${{ env.DOMAIN }}
+          APP_PORT: ${{ env.APP_PORT }}
+          HEALTH_CHECK_TIMEOUT: ${{ env.HEALTH_CHECK_TIMEOUT }}
+          HEALTH_CHECK_INTERVAL: ${{ env.HEALTH_CHECK_INTERVAL }}
+        run: |
+          set -euo pipefail
+          SITE_URL="https://${DOMAIN}:${APP_PORT}/"
+          echo "Probing: ${SITE_URL}"
+          elapsed=0
+          while [ "$elapsed" -lt "$HEALTH_CHECK_TIMEOUT" ]; do
+            code=$(curl -sk -m 5 -o /dev/null -w "%{http_code}" "${SITE_URL}" || echo "000")
+            case "${code}" in
+              200|301|302|304)
+                echo "Site responded with HTTP ${code}"
+                exit 0
+                ;;
+            esac
+            echo "Verify attempt (last HTTP ${code})"
+            sleep "${HEALTH_CHECK_INTERVAL}"
+            elapsed=$((elapsed + HEALTH_CHECK_INTERVAL))
+          done
+          echo "::error::Site failed verification at ${SITE_URL}"
+          exit 1

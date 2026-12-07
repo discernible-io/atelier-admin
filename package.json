@@ -1,0 +1,42 @@
+{
+  "name": "atelier-admin",
+  "version": "0.1.0",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {
+    "node": "22.23.4",
+    "npm": ">=9.0.0"
+  },
+  "scripts": {
+    "preinstall": "node scripts/enforce-minimum-package-age.js",
+    "env:sync": "sh scripts/sync-branch-env.sh",
+    "validate:env": "node scripts/validate-env-files.mjs",
+    "lint": "node scripts/validate-env-files.mjs",
+    "test": "node --test test/*.test.mjs",
+    "prestart": "npm run env:sync",
+    "prebuild": "npm run validate:env && npm run env:sync",
+    "start": "vite",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "marked": "^15.0.12",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "6.30.4"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.7.0",
+    "vite": "^5.4.19"
+  },
+  "description": "Atelier — admin panel for gated markdown documents.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/discernible-io/atelier-admin.git"
+  },
+  "bugs": {
+    "url": "https://github.com/discernible-io/atelier-admin/issues"
+  },
+  "homepage": "https://admin.atelier.dihola.io"
+}

@@ -1,0 +1,1195 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "atelier",
+    "version": "0.2.0",
+    "description": "Gated git markdown workshop API. The gate is the sole writer to protected main. Agent skill: GET /skill.md. MCP tools: see info.x-mcpTools (aligned with operation x-mcp-tool).",
+    "x-mcpTools": [
+      {
+        "name": "skill",
+        "http": "GET /skill.md",
+        "description": "Federated-peer agent skill playbook (markdown)"
+      },
+      {
+        "name": "openapi",
+        "http": "GET /api-docs/swagger.json",
+        "description": "OpenAPI 3 contract (same as /v1/openapi.json)"
+      },
+      {
+        "name": "tip",
+        "http": "GET /v1/tip",
+        "description": "Current canonical tip sha"
+      },
+      {
+        "name": "list",
+        "http": "GET /v1/docs",
+        "description": "List documents (filter/sort: kind, owner, status, close_reason, team, user, rodit_id, approved_by, due_date, due_before, due_after, event, sort, order)"
+      },
+      {
+        "name": "read",
+        "http": "GET /v1/docs/{id}",
+        "description": "Read a document by id"
+      },
+      {
+        "name": "history",
+        "http": "GET /v1/history",
+        "description": "Bounded git + event history (id or path)"
+      },
+      {
+        "name": "view",
+        "http": "GET /v1/views/{name}",
+        "description": "Named work view (active|backlog|planned-backlog|unplanned-backlog|overdue|by-owner|by-team); prefer list for custom filter/sort"
+      },
+      {
+        "name": "workflow_drift",
+        "http": "GET /v1/workflow/drift",
+        "description": "Compare meta/workflow.md to code authority"
+      },
+      {
+        "name": "create_team",
+        "http": "POST /v1/teams",
+        "description": "Create a team document"
+      },
+      {
+        "name": "create_work",
+        "http": "POST /v1/work",
+        "description": "Create a work document"
+      },
+      {
+        "name": "claim",
+        "http": "POST /v1/work/{id}/claim",
+        "description": "Claim unowned work"
+      },
+      {
+        "name": "patch_work",
+        "http": "PATCH /v1/work/{id}",
+        "description": "Patch work fields (owner-gated)"
+      },
+      {
+        "name": "event",
+        "http": "POST /v1/work/{id}/events/{type}",
+        "description": "Fire a work status event (complete|abandon|duplicate|communicate|unsatisfactory)"
+      },
+      {
+        "name": "list_proposals",
+        "http": "GET /v1/proposals",
+        "description": "List own agent proposal refs (defaults to caller; other actors require break-glass)"
+      },
+      {
+        "name": "promote_proposal",
+        "http": "POST /v1/proposals/promote",
+        "description": "Gated merge of own refs/heads/agent/<actor>/* into main (cross-actor promote forbidden)"
+      },
+      {
+        "name": "transact",
+        "http": null,
+        "description": "MCP-only: bundle claim | patch | event (same gate as discrete tools)"
+      }
+    ],
+    "x-httpOnlyOps": ["POST /v1/ops/breakglass", "POST /api/logout"],
+    "x-skill": {
+      "path": "/skill.md",
+      "alias": "/api/skill.md",
+      "version": "1.0.6",
+      "mirror": "atelier-skill/SKILL.md"
+    }
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "atelier gate"
+    }
+  ],
+  "security": [],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "API key (plaintext, preferred kdf=scrypt$… hash, or legacy sha256:<hex>), break-glass key, atelier-scoped Rodit JWT (from POST /api/login), or legacy Identyclaw Passport JWT"
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "description": "Optional retry key; also accepts Change-Id"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error", "requestId", "timestamp"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "details": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Document": {
+        "type": "object",
+        "description": "Public document projection (frontmatter + body fields)",
+        "properties": {
+          "path": { "type": "string" },
+          "id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["work", "team", "workflow"] },
+          "status": { "type": "string", "enum": ["Open", "Closed"] },
+          "close_reason": {
+            "type": ["string", "null"],
+            "enum": [
+              "Completed",
+              "Authoritative",
+              "Abandoned",
+              "Duplicated",
+              null
+            ]
+          },
+          "rodit_id": {
+            "type": "string",
+            "description": "Immutable subject/creator id set from session on create (allowlisted rodit_id or API-key actor)"
+          },
+          "owner": {
+            "type": "string",
+            "description": "Allowlisted ACL principal; transferable"
+          },
+          "user": {
+            "type": "string",
+            "description": "Freeform nickname (not allowlisted)"
+          },
+          "team": { "type": "string" },
+          "due_date": { "type": ["string", "null"] },
+          "approved_by": { "type": ["string", "null"] },
+          "inspired_by": { "type": ["string", "null"] },
+          "duplicate_of": { "type": ["string", "null"] },
+          "events": { "type": "array", "items": { "type": "object" } },
+          "summary": { "type": "string" },
+          "success_criteria": { "type": "string" },
+          "notes": { "type": "string" },
+          "links": { "type": "string" }
+        }
+      },
+      "CreateTeamRequest": {
+        "type": "object",
+        "required": ["name", "user", "success_criteria", "base_sha"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Team display name (also default summary)"
+          },
+          "user": {
+            "type": "string",
+            "description": "Freeform nickname (not allowlisted)"
+          },
+          "summary": { "type": "string" },
+          "success_criteria": { "type": "string" },
+          "owner": {
+            "type": "string",
+            "description": "Allowlisted actor; defaults to caller. Server sets immutable rodit_id from session."
+          },
+          "base_sha": {
+            "type": "string",
+            "description": "CAS tip from GET /v1/tip"
+          }
+        }
+      },
+      "CreateWorkRequest": {
+        "type": "object",
+        "required": ["user", "team", "summary", "success_criteria", "base_sha"],
+        "properties": {
+          "user": {
+            "type": "string",
+            "description": "Freeform nickname (not allowlisted)"
+          },
+          "team": {
+            "type": "string",
+            "description": "Existing kind:team document id (system team id: atelier)"
+          },
+          "summary": { "type": "string" },
+          "success_criteria": { "type": "string" },
+          "owner": {
+            "type": "string",
+            "description": "Empty or self on create (allowlisted). Server sets immutable rodit_id from session."
+          },
+          "due_date": {
+            "type": ["string", "null"],
+            "description": "YYYY-MM-DD; required when owner set"
+          },
+          "inspired_by": { "type": ["string", "null"] },
+          "notes": { "type": "string" },
+          "links": { "type": "string" },
+          "base_sha": { "type": "string" }
+        }
+      },
+      "ClaimWorkRequest": {
+        "type": "object",
+        "required": ["due_date", "base_sha"],
+        "properties": {
+          "due_date": { "type": "string", "description": "YYYY-MM-DD" },
+          "base_sha": { "type": "string" }
+        }
+      },
+      "PatchWorkRequest": {
+        "type": "object",
+        "required": ["base_sha"],
+        "properties": {
+          "base_sha": { "type": "string" },
+          "rodit_id": {
+            "type": "string",
+            "description": "Immutable; rejected if changed from the document value"
+          },
+          "owner": {
+            "type": "string",
+            "description": "Allowlisted actor (transfer)"
+          },
+          "user": { "type": "string", "description": "Freeform nickname" },
+          "team": { "type": "string" },
+          "due_date": { "type": ["string", "null"] },
+          "approved_by": { "type": ["string", "null"] },
+          "inspired_by": { "type": ["string", "null"] },
+          "summary": { "type": "string" },
+          "success_criteria": { "type": "string" },
+          "notes": { "type": "string" },
+          "links": { "type": "string" }
+        }
+      },
+      "EventRequest": {
+        "type": "object",
+        "required": ["base_sha"],
+        "properties": {
+          "base_sha": { "type": "string" },
+          "duplicate_of": {
+            "type": "string",
+            "description": "Required for event type duplicate"
+          }
+        }
+      },
+      "PromoteProposalRequest": {
+        "type": "object",
+        "required": ["ref", "base_sha"],
+        "properties": {
+          "ref": { "type": "string" },
+          "base_sha": { "type": "string" },
+          "message": { "type": "string" }
+        }
+      },
+      "BreakglassRequest": {
+        "type": "object",
+        "required": ["id", "base_sha"],
+        "properties": {
+          "id": { "type": "string" },
+          "base_sha": { "type": "string" },
+          "owner": { "type": "string" },
+          "due_date": { "type": ["string", "null"] },
+          "clear_owner": { "type": "boolean" }
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing or invalid credential",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Authenticated but not permitted",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Invalid document, unknown team/actor, or CAS required",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "security": [],
+        "x-access-level": "public",
+        "summary": "Liveness",
+        "responses": {
+          "200": {
+            "description": "{ status, timestamp }"
+          }
+        }
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "security": [],
+        "x-access-level": "public",
+        "summary": "This OpenAPI document (same as api-docs/swagger.json)",
+        "responses": {
+          "200": {
+            "description": "openapi"
+          }
+        },
+        "x-mcp-tool": "openapi"
+      }
+    },
+    "/api-docs/swagger.json": {
+      "get": {
+        "security": [],
+        "x-access-level": "public",
+        "summary": "OpenAPI contract (peer api-docs/swagger.json layout)",
+        "responses": {
+          "200": {
+            "description": "openapi"
+          }
+        },
+        "x-mcp-tool": "openapi"
+      }
+    },
+    "/skill.md": {
+      "get": {
+        "security": [],
+        "x-access-level": "public",
+        "summary": "Federated-peer agent skill (idclawserver-style markdown playbook)",
+        "responses": {
+          "200": {
+            "description": "text/markdown skill with YAML frontmatter",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "x-mcp-tool": "skill"
+      }
+    },
+    "/api/skill.md": {
+      "get": {
+        "security": [],
+        "x-access-level": "public",
+        "summary": "Alias of /skill.md",
+        "responses": {
+          "200": {
+            "description": "text/markdown skill with YAML frontmatter",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "x-mcp-tool": "skill"
+      }
+    },
+    "/api/login/timestamp": {
+      "get": {
+        "security": [],
+        "x-access-level": "public",
+        "summary": "Login challenge timestamp for Ed25519 signing",
+        "responses": {
+          "200": {
+            "description": "{ timestamp, timestamp_iso, requestId }"
+          }
+        }
+      }
+    },
+    "/api/login": {
+      "post": {
+        "security": [],
+        "x-access-level": "public",
+        "summary": "Federated peer login (Ed25519 challenge or NEP-413). Returns atelier-scoped jwt_token.",
+        "responses": {
+          "200": {
+            "description": "{ jwt_token, roditid, requestId }"
+          },
+          "400": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "description": "Rodit auth not enabled/initialized"
+          }
+        }
+      }
+    },
+    "/api/logout": {
+      "post": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Invalidate Rodit session / JWT",
+        "responses": {
+          "200": {
+            "description": "logged out"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "x-mcp-tool": null,
+        "x-mcp-note": "HTTP-only (Rodit session logout); MCP uses API-key process auth"
+      }
+    },
+    "/v1/tip": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Current commit sha",
+        "responses": {
+          "200": {
+            "description": "sha"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "x-mcp-tool": "tip"
+      }
+    },
+    "/v1/docs": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "List documents with optional filter/sort (includes warnings)",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["work", "team", "workflow"]
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "Exact owner; empty string matches unowned",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["Open", "Closed"]
+            }
+          },
+          {
+            "name": "close_reason",
+            "in": "query",
+            "description": "Exact close_reason; empty string matches null",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Completed",
+                "Authoritative",
+                "Abandoned",
+                "Duplicated",
+                ""
+              ]
+            }
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "description": "Exact nickname",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rodit_id",
+            "in": "query",
+            "description": "Exact immutable rodit_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "approved_by",
+            "in": "query",
+            "description": "Exact approved_by; empty string matches null",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "due_date",
+            "in": "query",
+            "description": "Exact due_date YYYY-MM-DD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "due_before",
+            "in": "query",
+            "description": "Inclusive upper bound on due_date (null due_date excluded)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "due_after",
+            "in": "query",
+            "description": "Inclusive lower bound on due_date (null due_date excluded)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "description": "Latest frontmatter event type",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "create",
+                "complete",
+                "abandon",
+                "duplicate",
+                "communicate",
+                "unsatisfactory"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort field (default due_date)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "due_date",
+                "owner",
+                "status",
+                "close_reason",
+                "team",
+                "user",
+                "rodit_id",
+                "id",
+                "event",
+                "kind",
+                "approved_by"
+              ],
+              "default": "due_date"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "Sort direction (default asc); empty sort keys last in asc",
+            "schema": {
+              "type": "string",
+              "enum": ["asc", "desc"],
+              "default": "asc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "tip, echoed query, docs"
+          },
+          "400": {
+            "description": "invalid filter/sort"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "x-mcp-tool": "list"
+      }
+    },
+    "/v1/docs/{id}": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Get document by id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "doc"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "missing"
+          }
+        },
+        "x-mcp-tool": "read"
+      }
+    },
+    "/v1/docs/{id}/history": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Git + frontmatter event history",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "history"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "x-mcp-tool": "history"
+      }
+    },
+    "/v1/history": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "History by path or id",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "history"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "x-mcp-tool": "history"
+      }
+    },
+    "/v1/views/{name}": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Named work views (presets; prefer GET /v1/docs for custom filter/sort)",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "backlog",
+                "planned-backlog",
+                "unplanned-backlog",
+                "overdue",
+                "by-owner",
+                "by-team"
+              ]
+            }
+          },
+          {
+            "name": "team",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "view"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "x-mcp-tool": "view"
+      }
+    },
+    "/v1/workflow/drift": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Compare meta/workflow.md to code authority",
+        "responses": {
+          "200": {
+            "description": "findings"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "x-mcp-tool": "workflow_drift"
+      }
+    },
+    "/v1/teams": {
+      "post": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Create team markdown",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTeamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "created"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-mcp-tool": "create_team"
+      }
+    },
+    "/v1/work": {
+      "post": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Create work (backlog unless owner=self+due_date)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "created"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-mcp-tool": "create_work"
+      }
+    },
+    "/v1/work/{id}/claim": {
+      "post": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Claim unowned work",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimWorkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "claimed"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-mcp-tool": "claim"
+      }
+    },
+    "/v1/work/{id}": {
+      "patch": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Owner edit / transfer / fields (approved_by: own actor id only)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchWorkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "patched"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-mcp-tool": "patch_work"
+      }
+    },
+    "/v1/work/{id}/events/{type}": {
+      "post": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Fire status event (communicate: Completed→Authoritative)",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "complete",
+                "abandon",
+                "duplicate",
+                "communicate",
+                "unsatisfactory"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "event applied"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-mcp-tool": "event"
+      }
+    },
+    "/v1/proposals": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "List own agent proposal refs",
+        "description": "Defaults to the authenticated actor's refs/heads/agent/<actor>/*. Query actor= must match the caller unless using the break-glass key.",
+        "parameters": [
+          {
+            "name": "actor",
+            "in": "query",
+            "description": "Optional actor filter; defaults to caller. Cross-actor listing requires break-glass.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "refs"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-mcp-tool": "list_proposals"
+      }
+    },
+    "/v1/proposals/promote": {
+      "post": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Gated merge of own refs/heads/agent/<actor>/* into main",
+        "description": "ref must be under refs/heads/agent/<caller>/*. Cross-actor promote is forbidden. Proposal trees may only add/modify work/**/*.md and teams/**/*.md; promoted frontmatter must be attributable to the caller.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoteProposalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "promoted"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-mcp-tool": "promote_proposal"
+      }
+    },
+    "/v1/ops/breakglass": {
+      "post": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "privileged",
+        "summary": "Clear/transfer stuck owners (break-glass key only)",
+        "description": "Requires ATELIER_BREAKGLASS_KEY bearer. Not a user class; maintenance only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BreakglassRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "updated"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        },
+        "x-mcp-tool": null,
+        "x-mcp-note": "HTTP-only (break-glass key); not exposed on MCP"
+      }
+    }
+  }
+}

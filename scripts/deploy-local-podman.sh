@@ -241,11 +241,9 @@ deploy_containers() {
   done
 
   echo "==> Render nginx runtime secrets (htpasswd + atelier bearer)"
+  # Keep files owned by the deploy user so re-renders work; 0644 is readable in the rootless mount.
   APP_DIR="$APP_DIR" bash "$REPO_ROOT/scripts/render-runtime-secrets.sh"
-  chmod 644 "${APP_DIR}/secrets/htpasswd" || true
-  chmod 600 "${APP_DIR}/secrets/atelier-bearer.inc" || true
-  # nginx runs as uid 101 — readable mounts
-  podman unshare chown 101:101 "${APP_DIR}/secrets/htpasswd" "${APP_DIR}/secrets/atelier-bearer.inc" || true
+  chmod 644 "${APP_DIR}/secrets/htpasswd" "${APP_DIR}/secrets/atelier-bearer.inc" || true
 
   podman run -d \
     --log-driver=k8s-file \

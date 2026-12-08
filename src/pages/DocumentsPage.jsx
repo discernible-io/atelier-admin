@@ -3,7 +3,11 @@ import { Link, useSearchParams } from "react-router-dom";
 import { listDocs } from "../api/docs";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
-import { loadDocsListQuery, saveDocsListQuery } from "../utils/docsListQuery";
+import {
+  loadDocsListQuery,
+  saveDocsListIds,
+  saveDocsListQuery,
+} from "../utils/docsListQuery";
 import { shortTeamId } from "../utils/format";
 
 const COLUMNS = [
@@ -174,6 +178,11 @@ export function DocumentsPage() {
       return true;
     });
   }, [docs, filters.id, filters.summary]);
+
+  useEffect(() => {
+    if (!hydrated || loading) return;
+    saveDocsListIds(visibleDocs.map((doc) => doc.id));
+  }, [hydrated, loading, visibleDocs]);
 
   function patchParams(next) {
     const params = new URLSearchParams(searchParams);

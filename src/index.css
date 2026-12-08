@@ -256,6 +256,19 @@ textarea:focus {
   color: var(--sky-deep);
 }
 
+a.btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+a.btn.is-disabled,
+a.btn[aria-disabled="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
 .admin-sidebar .btn-ghost {
   border-color: rgba(255, 255, 255, 0.2);
   color: #fff;

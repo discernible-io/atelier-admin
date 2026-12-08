@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { getDoc } from "../api/docs";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
-import { docsListPath } from "../utils/docsListQuery";
+import { docsListNeighbors, docsListPath } from "../utils/docsListQuery";
 import { shortTeamId } from "../utils/format";
 import {
   documentBodyMarkdown,
@@ -32,12 +32,15 @@ function pathForDisplay(doc) {
 
 export function DocumentPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [doc, setDoc] = useState(null);
   const [warnings, setWarnings] = useState([]);
   const [tip, setTip] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [showRaw, setShowRaw] = useState(false);
+
+  const neighbors = useMemo(() => docsListNeighbors(id), [id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,6 +69,25 @@ export function DocumentPage() {
     };
   }, [id]);
 
+  useEffect(() => {
+    function onKeyDown(event) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      const tag = event.target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (event.key === "ArrowLeft" && neighbors.prevId) {
+        event.preventDefault();
+        navigate(`/docs/${encodeURIComponent(neighbors.prevId)}`);
+      } else if (event.key === "ArrowRight" && neighbors.nextId) {
+        event.preventDefault();
+        navigate(`/docs/${encodeURIComponent(neighbors.nextId)}`);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navigate, neighbors.nextId, neighbors.prevId]);
+
   const markdown = useMemo(() => documentToMarkdown(doc), [doc]);
   const bodyMarkdown = useMemo(() => documentBodyMarkdown(doc), [doc]);
   const html = useMemo(() => renderMarkdown(bodyMarkdown), [bodyMarkdown]);
@@ -76,6 +98,12 @@ export function DocumentPage() {
         <div>
           <p className="crumb">
             <Link to={docsListPath()}>Documents</Link>
+            {neighbors.index >= 0 ? (
+              <span className="muted">
+                {" "}
+                · {neighbors.index + 1} / {neighbors.total}
+              </span>
+            ) : null}
           </p>
           <h2>{doc?.id || id}</h2>
           <p className="muted">
@@ -84,6 +112,36 @@ export function DocumentPage() {
           </p>
         </div>
         <div className="btn-row">
+          <Link
+            className={`btn btn-ghost${neighbors.prevId ? "" : " is-disabled"}`}
+            to={
+              neighbors.prevId
+                ? `/docs/${encodeURIComponent(neighbors.prevId)}`
+                : "#"
+            }
+            aria-disabled={!neighbors.prevId}
+            onClick={(e) => {
+              if (!neighbors.prevId) e.preventDefault();
+            }}
+            title="Previous document (←)"
+          >
+            ← Prev
+          </Link>
+          <Link
+            className={`btn btn-ghost${neighbors.nextId ? "" : " is-disabled"}`}
+            to={
+              neighbors.nextId
+                ? `/docs/${encodeURIComponent(neighbors.nextId)}`
+                : "#"
+            }
+            aria-disabled={!neighbors.nextId}
+            onClick={(e) => {
+              if (!neighbors.nextId) e.preventDefault();
+            }}
+            title="Next document (→)"
+          >
+            Next →
+          </Link>
           <button
             type="button"
             className={`btn btn-ghost${showRaw ? " is-active" : ""}`}

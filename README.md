@@ -72,3 +72,9 @@ Local mirror: [`./scripts/deploy-local-podman.sh`](./scripts/deploy-local-podman
 
 - [Atelier](https://github.com/discernible-io/atelier.git) — gated git markdown workshop (API, MCP, pre-receive)
 - Operational standards under [`docs/`](docs/) (frontend-applicable subset)
+
+---
+
+## License
+
+[GNU General Public License v3.0 or later](./LICENSE) (`GPL-3.0-or-later`).

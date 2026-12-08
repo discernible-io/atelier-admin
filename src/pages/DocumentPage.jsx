@@ -4,7 +4,11 @@ import { getDoc } from "../api/docs";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
 import { docsListPath } from "../utils/docsListQuery";
-import { documentToMarkdown, renderMarkdown } from "../utils/markdown";
+import {
+  documentBodyMarkdown,
+  documentToMarkdown,
+  renderMarkdown,
+} from "../utils/markdown";
 
 function MetaRow({ label, value }) {
   if (value === undefined || value === null || value === "") {
@@ -60,7 +64,8 @@ export function DocumentPage() {
   }, [id]);
 
   const markdown = useMemo(() => documentToMarkdown(doc), [doc]);
-  const html = useMemo(() => renderMarkdown(markdown), [markdown]);
+  const bodyMarkdown = useMemo(() => documentBodyMarkdown(doc), [doc]);
+  const html = useMemo(() => renderMarkdown(bodyMarkdown), [bodyMarkdown]);
 
   return (
     <div className="page">
@@ -68,14 +73,10 @@ export function DocumentPage() {
         <div>
           <p className="crumb">
             <Link to={docsListPath()}>Documents</Link>
-            <span aria-hidden="true"> / </span>
-            <span>{id}</span>
           </p>
           <h2>{doc?.id || id}</h2>
           <p className="muted">
             {doc?.kind || "document"}
-            {doc?.status ? ` · ${doc.status}` : ""}
-            {doc?.close_reason ? ` / ${doc.close_reason}` : ""}
             {tip ? ` · tip ${tip.slice(0, 8)}` : ""}
           </p>
         </div>

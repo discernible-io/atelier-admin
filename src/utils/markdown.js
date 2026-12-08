@@ -12,25 +12,10 @@ export function renderMarkdown(source) {
   return marked.parse(text);
 }
 
-/** Rebuild a readable markdown document from the public doc projection. */
-export function documentToMarkdown(doc) {
+/** Body sections only — used for the rendered view (frontmatter is shown separately). */
+export function documentBodyMarkdown(doc) {
   if (!doc) return "";
-  const fm = [
-    "---",
-    `id: ${doc.id ?? ""}`,
-    `kind: ${doc.kind ?? ""}`,
-    `status: ${doc.status ?? ""}`,
-    `close_reason: ${doc.close_reason ?? ""}`,
-    `rodit_id: ${doc.rodit_id ?? ""}`,
-    `owner: ${doc.owner ?? ""}`,
-    `user: ${doc.user ?? ""}`,
-    `team: ${doc.team ?? ""}`,
-    `due_date: ${doc.due_date ?? ""}`,
-    `approved_by: ${doc.approved_by ?? ""}`,
-    "---",
-    "",
-    `# ${doc.id ?? "document"}`,
-    "",
+  return [
     "## Summary",
     "",
     doc.summary || "",
@@ -47,6 +32,27 @@ export function documentToMarkdown(doc) {
     "",
     doc.links || "",
     "",
+  ].join("\n");
+}
+
+/** Full markdown projection including YAML frontmatter (source view). */
+export function documentToMarkdown(doc) {
+  if (!doc) return "";
+  const fm = [
+    "---",
+    `id: ${doc.id ?? ""}`,
+    `kind: ${doc.kind ?? ""}`,
+    `status: ${doc.status ?? ""}`,
+    `close_reason: ${doc.close_reason ?? ""}`,
+    `rodit_id: ${doc.rodit_id ?? ""}`,
+    `owner: ${doc.owner ?? ""}`,
+    `user: ${doc.user ?? ""}`,
+    `team: ${doc.team ?? ""}`,
+    `due_date: ${doc.due_date ?? ""}`,
+    `approved_by: ${doc.approved_by ?? ""}`,
+    "---",
+    "",
+    documentBodyMarkdown(doc),
   ];
   return fm.join("\n");
 }

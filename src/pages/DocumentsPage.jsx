@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { listDocs } from "../api/docs";
+import { DocLink } from "../components/DocLink";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
 import {
@@ -264,11 +265,19 @@ export function DocumentsPage() {
                   </td>
                   <td>{doc.due_date || "—"}</td>
                   <td>{doc.owner || "—"}</td>
-                  <td title={doc.team || undefined}>
-                    {shortTeamId(doc.team) || "—"}
+                  <td>
+                    {doc.team ? (
+                      <DocLink id={doc.team} title={doc.team}>
+                        {shortTeamId(doc.team)}
+                      </DocLink>
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td>
-                    <code>{doc.id}</code>
+                    <DocLink id={doc.id}>
+                      <code>{doc.id}</code>
+                    </DocLink>
                   </td>
                   <td>{doc.user || "—"}</td>
                   <td>

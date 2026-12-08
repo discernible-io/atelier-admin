@@ -355,13 +355,15 @@ th {
   text-overflow: ellipsis;
 }
 
-.summary-cell a {
+.summary-cell a,
+.doc-link {
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
 
-.summary-cell a:hover {
+.summary-cell a:hover,
+.doc-link:hover {
   color: var(--sky-deep);
 }
 

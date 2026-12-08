@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getDoc } from "../api/docs";
+import { DocLink } from "../components/DocLink";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
 import { docsListNeighbors, docsListPath } from "../utils/docsListQuery";
@@ -175,8 +176,15 @@ export function DocumentPage() {
               />
               <MetaRow
                 label="Team"
-                value={shortTeamId(doc.team)}
-                title={doc.team || undefined}
+                value={
+                  doc.team ? (
+                    <DocLink id={doc.team} title={doc.team}>
+                      {shortTeamId(doc.team)}
+                    </DocLink>
+                  ) : (
+                    ""
+                  )
+                }
               />
               <MetaRow
                 label="User"

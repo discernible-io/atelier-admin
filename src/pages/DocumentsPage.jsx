@@ -12,29 +12,37 @@ import {
 import { shortTeamId } from "../utils/format";
 
 const COLUMNS = [
-  { key: "summary", label: "Summary", filter: "text", client: true },
+  { key: "summary", label: "Summary", filter: "text", filterKey: "summary" },
   {
     key: "status",
     label: "Status",
     filter: "select",
+    filterKey: "status",
     options: ["Open", "Closed"],
     sortable: true,
   },
-  { key: "due_date", label: "Due Date", filter: "text", sortable: true },
-  { key: "owner", label: "Owner", filter: "text", sortable: true },
-  { key: "team", label: "Team", filter: "text", sortable: true },
-  { key: "id", label: "Id", filter: "text", client: true },
-  { key: "user", label: "User", filter: "text", sortable: true },
+  {
+    key: "due_date",
+    label: "Due Date",
+    filter: "due_presence",
+    filterKey: "due",
+    sortable: true,
+  },
+  { key: "owner", label: "Owner", filter: "text", filterKey: "owner", sortable: true },
+  { key: "team", label: "Team", filter: "text", filterKey: "team", sortable: true },
+  { key: "id", label: "Id", filter: "text", filterKey: "id" },
+  { key: "user", label: "User", filter: "text", filterKey: "user", sortable: true },
   {
     key: "kind",
     label: "Kind",
     filter: "select",
+    filterKey: "kind",
     options: ["work", "team", "workflow"],
   },
 ];
 
-const API_FILTER_KEYS = ["kind", "status", "owner", "team", "user", "due_date"];
-const CLIENT_FILTER_KEYS = ["summary", "id"];
+const API_FILTER_KEYS = ["kind", "status", "owner", "team", "user"];
+const CLIENT_FILTER_KEYS = ["summary", "id", "due"];
 const QUERY_KEYS = [
   "sort",
   "order",
@@ -87,6 +95,20 @@ function ColumnFilter({ column, value, onChange }) {
     );
   }
 
+  if (column.filter === "due_presence") {
+    return (
+      <select
+        aria-label={`Filter ${column.label}`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">All</option>
+        <option value="set">With date</option>
+        <option value="none">No date</option>
+      </select>
+    );
+  }
+
   return (
     <input
       type="search"
@@ -96,6 +118,11 @@ function ColumnFilter({ column, value, onChange }) {
       onChange={(e) => onChange(e.target.value)}
     />
   );
+}
+
+function hasDueDate(doc) {
+  const value = doc?.due_date;
+  return value !== undefined && value !== null && String(value).trim() !== "";
 }
 
 export function DocumentsPage() {
@@ -160,12 +187,13 @@ export function DocumentsPage() {
     return () => {
       cancelled = true;
     };
-  }, [hydrated, sort, order, filters.kind, filters.status, filters.owner, filters.team, filters.user, filters.due_date]);
+  }, [hydrated, sort, order, filters.kind, filters.status, filters.owner, filters.team, filters.user]);
 
   const visibleDocs = useMemo(() => {
     const idNeedle = filters.id.trim().toLowerCase();
     const summaryNeedle = filters.summary.trim().toLowerCase();
-    if (!idNeedle && !summaryNeedle) return docs;
+    const dueMode = filters.due;
+    if (!idNeedle && !summaryNeedle && !dueMode) return docs;
     return docs.filter((doc) => {
       if (idNeedle && !String(doc.id || "").toLowerCase().includes(idNeedle)) {
         return false;
@@ -176,9 +204,11 @@ export function DocumentsPage() {
       ) {
         return false;
       }
+      if (dueMode === "set" && !hasDueDate(doc)) return false;
+      if (dueMode === "none" && hasDueDate(doc)) return false;
       return true;
     });
-  }, [docs, filters.id, filters.summary]);
+  }, [docs, filters.id, filters.summary, filters.due]);
 
   useEffect(() => {
     if (!hydrated || loading) return;
@@ -225,8 +255,10 @@ export function DocumentsPage() {
                   <th key={`filter-${col.key}`}>
                     <ColumnFilter
                       column={col}
-                      value={filters[col.key]}
-                      onChange={(value) => patchParams({ [col.key]: value })}
+                      value={filters[col.filterKey]}
+                      onChange={(value) =>
+                        patchParams({ [col.filterKey]: value })
+                      }
                     />
                   </th>
                 ))}

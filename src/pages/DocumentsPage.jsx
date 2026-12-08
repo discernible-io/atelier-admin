@@ -96,16 +96,26 @@ function ColumnFilter({ column, value, onChange }) {
   }
 
   if (column.filter === "due_presence") {
+    const withDate = value !== "none";
     return (
-      <select
-        aria-label={`Filter ${column.label}`}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="">All</option>
-        <option value="set">With date</option>
-        <option value="none">No date</option>
-      </select>
+      <div className="due-slide" role="group" aria-label={`Filter ${column.label}`}>
+        <button
+          type="button"
+          className={`due-slide-opt${withDate ? " is-active" : ""}`}
+          aria-pressed={withDate}
+          onClick={() => onChange("set")}
+        >
+          With
+        </button>
+        <button
+          type="button"
+          className={`due-slide-opt${withDate ? "" : " is-active"}`}
+          aria-pressed={!withDate}
+          onClick={() => onChange("none")}
+        >
+          Without
+        </button>
+      </div>
     );
   }
 
@@ -153,6 +163,8 @@ export function DocumentsPage() {
     for (const key of [...API_FILTER_KEYS, ...CLIENT_FILTER_KEYS]) {
       next[key] = searchParams.get(key) || "";
     }
+    // Due presence is binary: with date (default) or without.
+    next.due = next.due === "none" ? "none" : "set";
     return next;
   }, [searchParams]);
 
@@ -193,7 +205,6 @@ export function DocumentsPage() {
     const idNeedle = filters.id.trim().toLowerCase();
     const summaryNeedle = filters.summary.trim().toLowerCase();
     const dueMode = filters.due;
-    if (!idNeedle && !summaryNeedle && !dueMode) return docs;
     return docs.filter((doc) => {
       if (idNeedle && !String(doc.id || "").toLowerCase().includes(idNeedle)) {
         return false;

@@ -11,20 +11,22 @@ import {
 } from "../utils/markdown";
 
 function MetaRow({ label, value }) {
-  if (value === undefined || value === null || value === "") {
-    return (
-      <div>
-        <dt>{label}</dt>
-        <dd className="muted">—</dd>
-      </div>
-    );
-  }
+  if (value === undefined || value === null || value === "") return null;
   return (
     <div>
       <dt>{label}</dt>
       <dd>{value}</dd>
     </div>
   );
+}
+
+/** Path is omitted when it is only `{kind}/{id}.md` (already shown as title + kind). */
+function pathForDisplay(doc) {
+  const path = doc?.path;
+  if (!path || !doc?.id) return path;
+  const conventional = doc.kind ? `${doc.kind}/${doc.id}.md` : `${doc.id}.md`;
+  if (path === conventional || path.endsWith(`/${doc.id}.md`)) return "";
+  return path;
 }
 
 export function DocumentPage() {
@@ -100,14 +102,17 @@ export function DocumentPage() {
           <section className="panel meta-panel">
             <h3>Frontmatter</h3>
             <dl className="detail-list meta-grid">
-              <MetaRow label="Path" value={doc.path} />
+              <MetaRow label="Path" value={pathForDisplay(doc)} />
               <MetaRow label="Team" value={doc.team} />
               <MetaRow label="Due date" value={doc.due_date} />
               <MetaRow label="Owner" value={doc.owner} />
               <MetaRow label="User" value={doc.user} />
               <MetaRow label="Status" value={doc.status} />
               <MetaRow label="Close reason" value={doc.close_reason} />
-              <MetaRow label="Rodit id" value={doc.rodit_id} />
+              <MetaRow
+                label="Rodit id"
+                value={doc.rodit_id && doc.rodit_id !== doc.owner ? doc.rodit_id : ""}
+              />
               <MetaRow label="Approved by" value={doc.approved_by} />
             </dl>
             {warnings.length > 0 ? (

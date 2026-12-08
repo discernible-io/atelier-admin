@@ -4,6 +4,7 @@ import { listDocs } from "../api/docs";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
 import { loadDocsListQuery, saveDocsListQuery } from "../utils/docsListQuery";
+import { shortTeamId } from "../utils/format";
 
 const COLUMNS = [
   { key: "summary", label: "Summary", filter: "text", client: true },
@@ -254,7 +255,9 @@ export function DocumentsPage() {
                   </td>
                   <td>{doc.due_date || "—"}</td>
                   <td>{doc.owner || "—"}</td>
-                  <td>{doc.team || "—"}</td>
+                  <td title={doc.team || undefined}>
+                    {shortTeamId(doc.team) || "—"}
+                  </td>
                   <td>
                     <code>{doc.id}</code>
                   </td>

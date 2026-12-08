@@ -4,18 +4,19 @@ import { getDoc } from "../api/docs";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
 import { docsListPath } from "../utils/docsListQuery";
+import { shortTeamId } from "../utils/format";
 import {
   documentBodyMarkdown,
   documentToMarkdown,
   renderMarkdown,
 } from "../utils/markdown";
 
-function MetaRow({ label, value }) {
+function MetaRow({ label, value, title }) {
   if (value === undefined || value === null || value === "") return null;
   return (
     <div>
       <dt>{label}</dt>
-      <dd>{value}</dd>
+      <dd title={title}>{value}</dd>
     </div>
   );
 }
@@ -105,7 +106,11 @@ export function DocumentPage() {
               <MetaRow label="Status" value={doc.status} />
               <MetaRow label="Due date" value={doc.due_date} />
               <MetaRow label="Owner" value={doc.owner} />
-              <MetaRow label="Team" value={doc.team} />
+              <MetaRow
+                label="Team"
+                value={shortTeamId(doc.team)}
+                title={doc.team || undefined}
+              />
               <MetaRow label="User" value={doc.user} />
               <MetaRow label="Close reason" value={doc.close_reason} />
               <MetaRow

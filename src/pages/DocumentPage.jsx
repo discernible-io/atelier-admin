@@ -102,18 +102,18 @@ export function DocumentPage() {
           <section className="panel meta-panel">
             <h3>Frontmatter</h3>
             <dl className="detail-list meta-grid">
-              <MetaRow label="Path" value={pathForDisplay(doc)} />
-              <MetaRow label="Team" value={doc.team} />
+              <MetaRow label="Status" value={doc.status} />
               <MetaRow label="Due date" value={doc.due_date} />
               <MetaRow label="Owner" value={doc.owner} />
+              <MetaRow label="Team" value={doc.team} />
               <MetaRow label="User" value={doc.user} />
-              <MetaRow label="Status" value={doc.status} />
               <MetaRow label="Close reason" value={doc.close_reason} />
               <MetaRow
                 label="Rodit id"
                 value={doc.rodit_id && doc.rodit_id !== doc.owner ? doc.rodit_id : ""}
               />
               <MetaRow label="Approved by" value={doc.approved_by} />
+              <MetaRow label="Path" value={pathForDisplay(doc)} />
             </dl>
             {warnings.length > 0 ? (
               <ul className="warning-list">

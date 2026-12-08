@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { getDoc } from "../api/docs";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
+import { docsListPath } from "../utils/docsListQuery";
 import { documentToMarkdown, renderMarkdown } from "../utils/markdown";
 
 function MetaRow({ label, value }) {
@@ -66,7 +67,7 @@ export function DocumentPage() {
       <header className="page-header doc-header">
         <div>
           <p className="crumb">
-            <Link to="/">Documents</Link>
+            <Link to={docsListPath()}>Documents</Link>
             <span aria-hidden="true"> / </span>
             <span>{id}</span>
           </p>

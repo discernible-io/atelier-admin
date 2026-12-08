@@ -1,15 +1,39 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { listDocs } from "../api/docs";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
+import { loadDocsListQuery, saveDocsListQuery } from "../utils/docsListQuery";
 
-const SORTABLE = [
-  { key: "team", label: "Team" },
-  { key: "due_date", label: "Due date" },
-  { key: "owner", label: "Owner" },
-  { key: "user", label: "User" },
-  { key: "status", label: "Status" },
+const COLUMNS = [
+  { key: "summary", label: "Summary", filter: "text", client: true },
+  {
+    key: "status",
+    label: "Status",
+    filter: "select",
+    options: ["Open", "Closed"],
+    sortable: true,
+  },
+  { key: "due_date", label: "Due Date", filter: "text", sortable: true },
+  { key: "owner", label: "Owner", filter: "text", sortable: true },
+  { key: "team", label: "Team", filter: "text", sortable: true },
+  { key: "id", label: "Id", filter: "text", client: true },
+  { key: "user", label: "User", filter: "text", sortable: true },
+  {
+    key: "kind",
+    label: "Kind",
+    filter: "select",
+    options: ["work", "team", "workflow"],
+  },
+];
+
+const API_FILTER_KEYS = ["kind", "status", "owner", "team", "user", "due_date"];
+const CLIENT_FILTER_KEYS = ["summary", "id"];
+const QUERY_KEYS = [
+  "sort",
+  "order",
+  ...API_FILTER_KEYS,
+  ...CLIENT_FILTER_KEYS,
 ];
 
 function statusClass(status, closeReason) {
@@ -20,29 +44,84 @@ function statusClass(status, closeReason) {
   return "status-Closed";
 }
 
+function summaryLine(doc) {
+  return (doc.summary || "").trim().split("\n")[0] || "—";
+}
+
 function SortHeader({ field, label, sort, order, onSort }) {
   const active = sort === field;
   const indicator = active ? (order === "desc" ? " ↓" : " ↑") : "";
   return (
-    <th>
-      <button
-        type="button"
-        className={`sort-btn${active ? " is-active" : ""}`}
-        onClick={() => onSort(field)}
+    <button
+      type="button"
+      className={`sort-btn${active ? " is-active" : ""}`}
+      onClick={() => onSort(field)}
+    >
+      {label}
+      {indicator}
+    </button>
+  );
+}
+
+function ColumnFilter({ column, value, onChange }) {
+  if (column.filter === "select") {
+    return (
+      <select
+        aria-label={`Filter ${column.label}`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
       >
-        {label}
-        {indicator}
-      </button>
-    </th>
+        <option value="">All</option>
+        {column.options.map((opt) => (
+          <option key={opt} value={opt}>
+            {opt}
+          </option>
+        ))}
+      </select>
+    );
+  }
+
+  return (
+    <input
+      type="search"
+      aria-label={`Filter ${column.label}`}
+      placeholder="Filter…"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
   );
 }
 
 export function DocumentsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const [hydrated, setHydrated] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!searchParams.toString()) {
+      const stored = loadDocsListQuery();
+      if (stored) {
+        setSearchParams(new URLSearchParams(stored), { replace: true });
+      }
+    }
+    setHydrated(true);
+    // Restore stored filters once on mount when the URL has none.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    saveDocsListQuery(searchParams.toString());
+  }, [hydrated, searchParams]);
+
   const sort = searchParams.get("sort") || "due_date";
   const order = searchParams.get("order") === "desc" ? "desc" : "asc";
-  const kind = searchParams.get("kind") || "";
-  const status = searchParams.get("status") || "";
+  const filters = useMemo(() => {
+    const next = {};
+    for (const key of [...API_FILTER_KEYS, ...CLIENT_FILTER_KEYS]) {
+      next[key] = searchParams.get(key) || "";
+    }
+    return next;
+  }, [searchParams]);
 
   const [docs, setDocs] = useState([]);
   const [tip, setTip] = useState("");
@@ -50,17 +129,17 @@ export function DocumentsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!hydrated) return;
     let cancelled = false;
     (async () => {
       setLoading(true);
       setError("");
       try {
-        const data = await listDocs({
-          sort,
-          order,
-          kind: kind || undefined,
-          status: status || undefined,
-        });
+        const params = { sort, order };
+        for (const key of API_FILTER_KEYS) {
+          if (filters[key]) params[key] = filters[key];
+        }
+        const data = await listDocs(params);
         if (!cancelled) {
           setDocs(Array.isArray(data?.docs) ? data.docs : []);
           setTip(data?.tip || "");
@@ -75,11 +154,30 @@ export function DocumentsPage() {
     return () => {
       cancelled = true;
     };
-  }, [sort, order, kind, status]);
+  }, [hydrated, sort, order, filters.kind, filters.status, filters.owner, filters.team, filters.user, filters.due_date]);
+
+  const visibleDocs = useMemo(() => {
+    const idNeedle = filters.id.trim().toLowerCase();
+    const summaryNeedle = filters.summary.trim().toLowerCase();
+    if (!idNeedle && !summaryNeedle) return docs;
+    return docs.filter((doc) => {
+      if (idNeedle && !String(doc.id || "").toLowerCase().includes(idNeedle)) {
+        return false;
+      }
+      if (
+        summaryNeedle &&
+        !summaryLine(doc).toLowerCase().includes(summaryNeedle)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [docs, filters.id, filters.summary]);
 
   function patchParams(next) {
     const params = new URLSearchParams(searchParams);
     for (const [key, value] of Object.entries(next)) {
+      if (!QUERY_KEYS.includes(key)) continue;
       if (value === undefined || value === null || value === "") params.delete(key);
       else params.set(key, String(value));
     }
@@ -106,82 +204,69 @@ export function DocumentsPage() {
 
       {error ? <p className="form-error">{error}</p> : null}
 
-      <div className="toolbar">
-        <label>
-          Kind
-          <select
-            value={kind}
-            onChange={(e) => patchParams({ kind: e.target.value })}
-          >
-            <option value="">All</option>
-            <option value="work">work</option>
-            <option value="team">team</option>
-            <option value="workflow">workflow</option>
-          </select>
-        </label>
-        <label>
-          Status
-          <select
-            value={status}
-            onChange={(e) => patchParams({ status: e.target.value })}
-          >
-            <option value="">All</option>
-            <option value="Open">Open</option>
-            <option value="Closed">Closed</option>
-          </select>
-        </label>
-      </div>
-
       <section className="panel">
         {loading ? <p className="muted">Loading…</p> : null}
         <div className="table-wrap">
-          <table>
+          <table className="docs-table">
             <thead>
-              <tr>
-                <th>Id</th>
-                <th>Kind</th>
-                {SORTABLE.map((col) => (
-                  <SortHeader
-                    key={col.key}
-                    field={col.key}
-                    label={col.label}
-                    sort={sort}
-                    order={order}
-                    onSort={onSort}
-                  />
+              <tr className="filter-row">
+                {COLUMNS.map((col) => (
+                  <th key={`filter-${col.key}`}>
+                    <ColumnFilter
+                      column={col}
+                      value={filters[col.key]}
+                      onChange={(value) => patchParams({ [col.key]: value })}
+                    />
+                  </th>
                 ))}
-                <th>Summary</th>
+              </tr>
+              <tr>
+                {COLUMNS.map((col) => (
+                  <th key={col.key}>
+                    {col.sortable ? (
+                      <SortHeader
+                        field={col.key}
+                        label={col.label}
+                        sort={sort}
+                        order={order}
+                        onSort={onSort}
+                      />
+                    ) : (
+                      col.label
+                    )}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {docs.map((doc) => (
+              {visibleDocs.map((doc) => (
                 <tr key={doc.id}>
-                  <td>
+                  <td className="summary-cell">
                     <Link to={`/docs/${encodeURIComponent(doc.id)}`}>
-                      <code>{doc.id}</code>
+                      {summaryLine(doc)}
                     </Link>
                   </td>
-                  <td>
-                    <span className="badge">{doc.kind}</span>
-                  </td>
-                  <td>{doc.team || "—"}</td>
-                  <td>{doc.due_date || "—"}</td>
-                  <td>{doc.owner || "—"}</td>
-                  <td>{doc.user || "—"}</td>
                   <td>
                     <span className={`badge ${statusClass(doc.status, doc.close_reason)}`}>
                       {doc.status}
                       {doc.close_reason ? ` / ${doc.close_reason}` : ""}
                     </span>
                   </td>
-                  <td className="summary-cell">
-                    {(doc.summary || "").trim().split("\n")[0] || "—"}
+                  <td>{doc.due_date || "—"}</td>
+                  <td>{doc.owner || "—"}</td>
+                  <td>{doc.team || "—"}</td>
+                  <td>
+                    <code>{doc.id}</code>
+                  </td>
+                  <td>{doc.user || "—"}</td>
+                  <td>
+                    <span className="badge">{doc.kind}</span>
                   </td>
                 </tr>
               ))}
-              {!loading && docs.length === 0 ? (
+              {!loading && visibleDocs.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="muted">
+                  <td colSpan={COLUMNS.length} className="muted">
                     No documents.
                   </td>
                 </tr>

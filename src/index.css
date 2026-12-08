@@ -308,11 +308,48 @@ th {
   font-weight: 600;
 }
 
+.docs-table .filter-row th {
+  padding-bottom: 0.35rem;
+  border-bottom: 0;
+  font-weight: 400;
+}
+
+.docs-table .filter-row input,
+.docs-table .filter-row select {
+  width: 100%;
+  min-width: 4.5rem;
+  max-width: 12rem;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--ink);
+}
+
+.docs-table .filter-row input:focus,
+.docs-table .filter-row select:focus {
+  outline: 2px solid rgba(95, 135, 166, 0.35);
+  border-color: var(--sky-deep);
+}
+
 .summary-cell {
   max-width: 22rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.summary-cell a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.summary-cell a:hover {
+  color: var(--sky-deep);
 }
 
 code {

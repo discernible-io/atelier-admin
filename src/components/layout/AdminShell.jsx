@@ -1,11 +1,12 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { APP_TITLE, DEPLOY_LABEL } from "../../config/env";
-
-const NAV = [{ to: "/", label: "Documents", end: true }];
+import { docsListPath } from "../../utils/docsListQuery";
 
 export function AdminShell() {
   const { user, logout } = useAuth();
+  useLocation(); // keep Documents link in sync with list query
+  const documentsTo = docsListPath();
 
   return (
     <div className="admin-shell">
@@ -16,18 +17,15 @@ export function AdminShell() {
           {DEPLOY_LABEL ? <span className="deploy-label">{DEPLOY_LABEL}</span> : null}
         </div>
         <nav className="admin-nav" aria-label="Admin">
-          {NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                isActive ? "nav-link is-active" : "nav-link"
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          <NavLink
+            to={documentsTo}
+            end
+            className={({ isActive }) =>
+              isActive ? "nav-link is-active" : "nav-link"
+            }
+          >
+            Documents
+          </NavLink>
         </nav>
         <div className="sidebar-footer">
           <p className="user-email">

@@ -105,13 +105,25 @@ export function DocumentPage() {
             <dl className="detail-list meta-grid">
               <MetaRow label="Status" value={doc.status} />
               <MetaRow label="Due date" value={doc.due_date} />
-              <MetaRow label="Owner" value={doc.owner} />
+              <MetaRow
+                label="Owner"
+                value={
+                  doc.owner
+                    ? doc.user
+                      ? `${doc.owner} · ${doc.user}`
+                      : doc.owner
+                    : ""
+                }
+              />
               <MetaRow
                 label="Team"
                 value={shortTeamId(doc.team)}
                 title={doc.team || undefined}
               />
-              <MetaRow label="User" value={doc.user} />
+              <MetaRow
+                label="User"
+                value={!doc.owner && doc.user ? doc.user : ""}
+              />
               <MetaRow label="Close reason" value={doc.close_reason} />
               <MetaRow
                 label="Rodit id"

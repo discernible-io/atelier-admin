@@ -1,41 +1,74 @@
 # Atelier Admin
 
-Repository: [discernible-io/atelier-admin](https://github.com/discernible-io/atelier-admin)
+<p align="center">
+  <img src="docs/assets/atelier-cover.jpg" alt="Atelier — a gated git markdown workshop" width="100%" />
+</p>
 
-Admin panel for [atelier](https://github.com/discernible-io/atelier) — browse gated markdown documents and open one for reading. Scaffolded from [`mundoenblanco-admin`](https://github.com/discernible-io/mundoenblanco-admin).
+**Browser admin panel for [Atelier](https://github.com/discernible-io/atelier.git)** — sign in, browse gated markdown documents, and open one to read.
+
+Pairs with the Atelier gate API (`GET /v1/docs`, `GET /v1/docs/:id`, `GET /v1/tip`). The SPA never holds the atelier API key; nginx (or the Vite dev proxy) injects it server-side after SPA admin login.
+
+| | |
+| --- | --- |
+| **Atelier** | [discernible-io/atelier](https://github.com/discernible-io/atelier.git) |
+| **Stack** | React · Vite · nginx |
+| **Tiers** | `development` \| `main` |
+
+---
 
 ## Routes
 
 | Path | Surface |
 | --- | --- |
-| `/login` | SPA admin user/password (`auth_basic`) → session (`GET /v1/tip`) |
-| `/` | Document table (`GET /v1/docs`) — sort by team, due date, owner, user, status |
+| `/login` | SPA admin user/password (`auth_basic`) → session probe (`GET /v1/tip`) |
+| `/` | Document table (`GET /v1/docs`) — filter/sort by team, due date, owner, user, status |
 | `/docs/:id` | Markdown document view (`GET /v1/docs/:id`) |
+
+---
 
 ## Local development
 
 ```bash
+cp secrets.env.example secrets.env   # fill ADMIN_USER, ADMIN_PASSWORD, ATELIER_API_KEY
 npm ci
-npm start          # Vite on :5175; syncs .env from branch tier
+npm start                            # Vite on :5175; syncs .env from branch tier
 ```
 
-Authoritative env: `.env.main` / `.env.development` (copied to transient `.env` by `npm run env:sync`).
+Authoritative public env: `.env.main` / `.env.development` (copied to a transient `.env` by `npm run env:sync`).
 
-Browser calls are same-origin (`REACT_APP_API_BASE` empty). Login uses **SPA admin** credentials (`ADMIN_USER` / `ADMIN_PASSWORD` in host `secrets.env`); nginx (or the Vite dev middleware) validates them with HTTP Basic, then injects `ATELIER_API_KEY` when proxying `/v1` to `https://atelier.dihola.io:8787`. The atelier API key never enters the browser.
+Browser calls are same-origin (`REACT_APP_API_BASE` empty). Login uses **SPA admin** credentials from `secrets.env`. The Vite middleware validates HTTP Basic, then replaces it with `ATELIER_API_KEY` when proxying `/v1` to your Atelier gate. That key never enters the browser.
 
-## Standards
+Point the proxy upstream at your running Atelier instance (see [atelier](https://github.com/discernible-io/atelier.git) for gate setup).
 
-Operational standards live under [`docs/`](docs/) (vendored from discernible-io/docs). This is a Vite SPA — frontend-applicable docs only.
+---
 
-## CI/CD
+## Secrets
 
-Mirrors the mundoenblanco-admin SPA pattern:
+Copy [`secrets.env.example`](./secrets.env.example) to `secrets.env` (gitignored):
+
+| Key | Purpose |
+| --- | --- |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | SPA login (nginx `auth_basic` / Vite middleware) |
+| `ATELIER_API_KEY` | Gate Bearer key — injected by the proxy; never a `REACT_APP_*` value |
+
+On a deployed host, the same fields live under the app runtime `secrets/` directory (not in the image or the client bundle).
+
+---
+
+## Deploy
+
+CI builds an SPA-only nginx image and deploys over SSH. Pattern:
 
 - **Branches:** `main` and `development`
-- **Image:** GHCR `…/atelier-admin-nginx` — SPA-only nginx pod (TLS + `dist/`)
-- **Host runtime:** `~/atelier-admin-app`
-- **Port:** **9743**
-- **Domain:** `admin.dihola.io` · API [`atelier.dihola.io:8787`](https://atelier.dihola.io:8787)
+- **Image:** GHCR `…/atelier-admin-nginx` (TLS + static `dist/`)
+- **Host runtime:** certs, logs, and `secrets/` bind-mounted into the nginx container
 
-Workflow: `.github/workflows/deploy.yml`  
-Local mirror: `./scripts/deploy-local-podman.sh`
+Workflow: [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)  
+Local mirror: [`./scripts/deploy-local-podman.sh`](./scripts/deploy-local-podman.sh)
+
+---
+
+## Related
+
+- [Atelier](https://github.com/discernible-io/atelier.git) — gated git markdown workshop (API, MCP, pre-receive)
+- Operational standards under [`docs/`](docs/) (frontend-applicable subset)

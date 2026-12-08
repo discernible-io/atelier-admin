@@ -13,6 +13,11 @@ npm-debug.log
 !.env.development
 !.env.example
 
+# Host/local runtime secrets (gitignored; must not enter image build context)
+secrets.env
+secrets.env.*
+!secrets.env.example
+
 dist
 build
 .vite

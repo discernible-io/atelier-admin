@@ -7,6 +7,7 @@ export function AdminShell() {
   const { user, logout } = useAuth();
   useLocation(); // keep Documents link in sync with list query
   const documentsTo = docsListPath();
+  const navClass = ({ isActive }) => (isActive ? "nav-link is-active" : "nav-link");
 
   return (
     <div className="admin-shell">
@@ -17,14 +18,17 @@ export function AdminShell() {
           {DEPLOY_LABEL ? <span className="deploy-label">{DEPLOY_LABEL}</span> : null}
         </div>
         <nav className="admin-nav" aria-label="Admin">
-          <NavLink
-            to={documentsTo}
-            end
-            className={({ isActive }) =>
-              isActive ? "nav-link is-active" : "nav-link"
-            }
-          >
+          <NavLink to={documentsTo} end className={navClass}>
             Documents
+          </NavLink>
+          <NavLink to="/graveyard" className={navClass}>
+            Graveyard
+          </NavLink>
+          <NavLink to="/tasks" className={navClass}>
+            Tasks
+          </NavLink>
+          <NavLink to="/backlog" className={navClass}>
+            Backlog
           </NavLink>
         </nav>
         <div className="sidebar-footer">

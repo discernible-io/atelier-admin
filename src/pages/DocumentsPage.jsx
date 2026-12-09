@@ -77,12 +77,61 @@ function SortHeader({ field, label, sort, order, onSort }) {
   );
 }
 
-function ColumnFilter({ column, value, onChange }) {
+function hasDueDate(doc) {
+  const value = doc?.due_date;
+  return value !== undefined && value !== null && String(value).trim() !== "";
+}
+
+function hasOwner(doc) {
+  return Boolean(String(doc?.owner || "").trim());
+}
+
+/**
+ * Sidebar list views. `fixedStatus` is enforced (and locked in the UI),
+ * `predicate` narrows results client-side on top of the API filters.
+ */
+const VIEWS = {
+  documents: {
+    title: "Documents",
+    description: "Markdown work and teams from the atelier gate",
+    fixedStatus: "",
+    dueDefault: "set",
+    predicate: null,
+    empty: "No documents.",
+  },
+  graveyard: {
+    title: "Graveyard",
+    description: "Closed but not Authoritative",
+    fixedStatus: "Closed",
+    dueDefault: "all",
+    predicate: (doc) => doc.close_reason !== "Authoritative",
+    empty: "Graveyard is empty.",
+  },
+  tasks: {
+    title: "Tasks",
+    description: "Open with an owner and a due date",
+    fixedStatus: "Open",
+    dueDefault: "set",
+    predicate: (doc) => hasOwner(doc) && hasDueDate(doc),
+    empty: "No tasks.",
+  },
+  backlog: {
+    title: "Backlog",
+    description: "Open without an owner",
+    fixedStatus: "Open",
+    dueDefault: "all",
+    predicate: (doc) => !hasOwner(doc),
+    empty: "Backlog is empty.",
+  },
+};
+
+function ColumnFilter({ column, value, onChange, disabled }) {
   if (column.filter === "select") {
     return (
       <select
         aria-label={`Filter ${column.label}`}
         value={value}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="">All</option>
@@ -96,9 +145,18 @@ function ColumnFilter({ column, value, onChange }) {
   }
 
   if (column.filter === "due_presence") {
-    const withDate = value !== "none";
+    const withDate = value === "set";
+    const withoutDate = value === "none";
     return (
       <div className="due-slide" role="group" aria-label={`Filter ${column.label}`}>
+        <button
+          type="button"
+          className={`due-slide-opt${!withDate && !withoutDate ? " is-active" : ""}`}
+          aria-pressed={!withDate && !withoutDate}
+          onClick={() => onChange("all")}
+        >
+          All
+        </button>
         <button
           type="button"
           className={`due-slide-opt${withDate ? " is-active" : ""}`}
@@ -109,8 +167,8 @@ function ColumnFilter({ column, value, onChange }) {
         </button>
         <button
           type="button"
-          className={`due-slide-opt${withDate ? "" : " is-active"}`}
-          aria-pressed={!withDate}
+          className={`due-slide-opt${withoutDate ? " is-active" : ""}`}
+          aria-pressed={withoutDate}
           onClick={() => onChange("none")}
         >
           Without
@@ -130,17 +188,15 @@ function ColumnFilter({ column, value, onChange }) {
   );
 }
 
-function hasDueDate(doc) {
-  const value = doc?.due_date;
-  return value !== undefined && value !== null && String(value).trim() !== "";
-}
-
-export function DocumentsPage() {
+export function DocumentsPage({ view: viewKey = "documents" }) {
+  const view = VIEWS[viewKey] || VIEWS.documents;
+  const isListView = viewKey === "documents";
   const [searchParams, setSearchParams] = useSearchParams();
   const [hydrated, setHydrated] = useState(false);
 
   useLayoutEffect(() => {
-    if (!searchParams.toString()) {
+    // Views start from a clean slate; only the Documents list restores filters.
+    if (isListView && !searchParams.toString()) {
       const stored = loadDocsListQuery();
       if (stored) {
         setSearchParams(new URLSearchParams(stored), { replace: true });
@@ -152,9 +208,9 @@ export function DocumentsPage() {
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !isListView) return;
     saveDocsListQuery(searchParams.toString());
-  }, [hydrated, searchParams]);
+  }, [hydrated, isListView, searchParams]);
 
   const sort = searchParams.get("sort") || "due_date";
   const order = searchParams.get("order") === "desc" ? "desc" : "asc";
@@ -163,10 +219,14 @@ export function DocumentsPage() {
     for (const key of [...API_FILTER_KEYS, ...CLIENT_FILTER_KEYS]) {
       next[key] = searchParams.get(key) || "";
     }
-    // Due presence is binary: with date (default) or without.
-    next.due = next.due === "none" ? "none" : "set";
+    // Due presence: all, with date, or without (defaults per view).
+    next.due = ["all", "set", "none"].includes(next.due)
+      ? next.due
+      : view.dueDefault;
     return next;
-  }, [searchParams]);
+  }, [searchParams, view.dueDefault]);
+  // Views pin the status filter; the Documents list follows the query string.
+  const statusFilter = view.fixedStatus || filters.status;
 
   const [docs, setDocs] = useState([]);
   const [tip, setTip] = useState("");
@@ -182,7 +242,8 @@ export function DocumentsPage() {
       try {
         const params = { sort, order };
         for (const key of API_FILTER_KEYS) {
-          if (filters[key]) params[key] = filters[key];
+          const value = key === "status" ? statusFilter : filters[key];
+          if (value) params[key] = value;
         }
         const data = await listDocs(params);
         if (!cancelled) {
@@ -199,13 +260,14 @@ export function DocumentsPage() {
     return () => {
       cancelled = true;
     };
-  }, [hydrated, sort, order, filters.kind, filters.status, filters.owner, filters.team, filters.user]);
+  }, [hydrated, sort, order, statusFilter, filters.kind, filters.owner, filters.team, filters.user]);
 
   const visibleDocs = useMemo(() => {
     const idNeedle = filters.id.trim().toLowerCase();
     const summaryNeedle = filters.summary.trim().toLowerCase();
     const dueMode = filters.due;
     return docs.filter((doc) => {
+      if (view.predicate && !view.predicate(doc)) return false;
       if (idNeedle && !String(doc.id || "").toLowerCase().includes(idNeedle)) {
         return false;
       }
@@ -219,7 +281,7 @@ export function DocumentsPage() {
       if (dueMode === "none" && hasDueDate(doc)) return false;
       return true;
     });
-  }, [docs, filters.id, filters.summary, filters.due]);
+  }, [docs, view, filters.id, filters.summary, filters.due]);
 
   useEffect(() => {
     if (!hydrated || loading) return;
@@ -247,9 +309,9 @@ export function DocumentsPage() {
   return (
     <div className="page">
       <header className="page-header">
-        <h2>Documents</h2>
+        <h2>{view.title}</h2>
         <p className="muted">
-          Markdown work and teams from the atelier gate
+          {view.description}
           {tip ? ` · tip ${tip.slice(0, 8)}` : ""}.
         </p>
       </header>
@@ -266,7 +328,12 @@ export function DocumentsPage() {
                   <th key={`filter-${col.key}`}>
                     <ColumnFilter
                       column={col}
-                      value={filters[col.filterKey]}
+                      value={
+                        view.fixedStatus && col.filterKey === "status"
+                          ? view.fixedStatus
+                          : filters[col.filterKey]
+                      }
+                      disabled={Boolean(view.fixedStatus) && col.filterKey === "status"}
                       onChange={(value) =>
                         patchParams({ [col.filterKey]: value })
                       }
@@ -331,7 +398,7 @@ export function DocumentsPage() {
               {!loading && visibleDocs.length === 0 ? (
                 <tr>
                   <td colSpan={COLUMNS.length} className="muted">
-                    No documents.
+                    {view.empty}
                   </td>
                 </tr>
               ) : null}

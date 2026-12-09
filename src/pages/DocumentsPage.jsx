@@ -16,15 +16,12 @@ const COLUMNS = [
   {
     key: "status",
     label: "Status",
-    filter: "select",
-    filterKey: "status",
-    options: ["Open", "Closed"],
     sortable: true,
   },
   {
     key: "due_date",
     label: "Due Date",
-    filter: "due_presence",
+    filter: "text",
     filterKey: "due",
     sortable: true,
   },
@@ -41,12 +38,14 @@ const COLUMNS = [
   },
 ];
 
-const API_FILTER_KEYS = ["kind", "status", "owner", "team", "user"];
+const API_FILTER_KEYS = ["kind", "owner", "team", "user"];
+const SUB_FILTER_KEYS = ["close_reason", "event"];
 const CLIENT_FILTER_KEYS = ["summary", "id", "due"];
 const QUERY_KEYS = [
   "sort",
   "order",
   ...API_FILTER_KEYS,
+  ...SUB_FILTER_KEYS,
   ...CLIENT_FILTER_KEYS,
 ];
 
@@ -87,15 +86,18 @@ function hasOwner(doc) {
 }
 
 /**
- * Sidebar list views. `fixedStatus` is enforced (and locked in the UI),
- * `predicate` narrows results client-side on top of the API filters.
+ * Sidebar list views. `fixedStatus` pins the API status filter and `sub`
+ * narrows it further: `locked` fixes the sub filter (rendered disabled),
+ * otherwise `options` are offered in the Status column select — API param
+ * `close_reason` for closed views, `event` (latest frontmatter event) for
+ * open ones. `predicate` narrows results client-side on top of that.
  */
 const VIEWS = {
   documents: {
     title: "Documents",
-    description: "Markdown work and teams from the atelier gate",
-    fixedStatus: "",
-    dueDefault: "set",
+    description: "Closed and Authoritative",
+    fixedStatus: "Closed",
+    sub: { key: "close_reason", locked: "Authoritative" },
     predicate: null,
     empty: "No documents.",
   },
@@ -103,7 +105,10 @@ const VIEWS = {
     title: "Graveyard",
     description: "Closed but not Authoritative",
     fixedStatus: "Closed",
-    dueDefault: "all",
+    sub: {
+      key: "close_reason",
+      options: ["Completed", "Abandoned", "Duplicated"],
+    },
     predicate: (doc) => doc.close_reason !== "Authoritative",
     empty: "Graveyard is empty.",
   },
@@ -111,7 +116,10 @@ const VIEWS = {
     title: "Tasks",
     description: "Open with an owner and a due date",
     fixedStatus: "Open",
-    dueDefault: "set",
+    sub: {
+      key: "event",
+      options: ["create", "communicate", "unsatisfactory"],
+    },
     predicate: (doc) => hasOwner(doc) && hasDueDate(doc),
     empty: "No tasks.",
   },
@@ -119,19 +127,51 @@ const VIEWS = {
     title: "Backlog",
     description: "Open without an owner",
     fixedStatus: "Open",
-    dueDefault: "all",
+    sub: {
+      key: "event",
+      options: ["create", "communicate", "unsatisfactory"],
+    },
     predicate: (doc) => !hasOwner(doc),
     empty: "Backlog is empty.",
   },
 };
 
-function ColumnFilter({ column, value, onChange, disabled }) {
+function optionLabel(value) {
+  return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
+}
+
+/** Status column select: locked to the view's fixed value, or a sub filter. */
+function StatusFilter({ view, value, onChange }) {
+  const sub = view.sub;
+  if (sub.locked) {
+    return (
+      <select aria-label="Filter Status" value={sub.locked} disabled>
+        <option value={sub.locked}>{sub.locked}</option>
+      </select>
+    );
+  }
+  return (
+    <select
+      aria-label="Filter Status"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">All</option>
+      {sub.options.map((opt) => (
+        <option key={opt} value={opt}>
+          {optionLabel(opt)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function ColumnFilter({ column, value, onChange }) {
   if (column.filter === "select") {
     return (
       <select
         aria-label={`Filter ${column.label}`}
         value={value}
-        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="">All</option>
@@ -141,39 +181,6 @@ function ColumnFilter({ column, value, onChange, disabled }) {
           </option>
         ))}
       </select>
-    );
-  }
-
-  if (column.filter === "due_presence") {
-    const withDate = value === "set";
-    const withoutDate = value === "none";
-    return (
-      <div className="due-slide" role="group" aria-label={`Filter ${column.label}`}>
-        <button
-          type="button"
-          className={`due-slide-opt${!withDate && !withoutDate ? " is-active" : ""}`}
-          aria-pressed={!withDate && !withoutDate}
-          onClick={() => onChange("all")}
-        >
-          All
-        </button>
-        <button
-          type="button"
-          className={`due-slide-opt${withDate ? " is-active" : ""}`}
-          aria-pressed={withDate}
-          onClick={() => onChange("set")}
-        >
-          With
-        </button>
-        <button
-          type="button"
-          className={`due-slide-opt${withoutDate ? " is-active" : ""}`}
-          aria-pressed={withoutDate}
-          onClick={() => onChange("none")}
-        >
-          Without
-        </button>
-      </div>
     );
   }
 
@@ -216,17 +223,17 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
   const order = searchParams.get("order") === "desc" ? "desc" : "asc";
   const filters = useMemo(() => {
     const next = {};
-    for (const key of [...API_FILTER_KEYS, ...CLIENT_FILTER_KEYS]) {
+    for (const key of [
+      ...API_FILTER_KEYS,
+      ...SUB_FILTER_KEYS,
+      ...CLIENT_FILTER_KEYS,
+    ]) {
       next[key] = searchParams.get(key) || "";
     }
-    // Due presence: all, with date, or without (defaults per view).
-    next.due = ["all", "set", "none"].includes(next.due)
-      ? next.due
-      : view.dueDefault;
+    // Legacy values from the old With/Without toggle mean nothing as text.
+    if (next.due === "set" || next.due === "none") next.due = "";
     return next;
-  }, [searchParams, view.dueDefault]);
-  // Views pin the status filter; the Documents list follows the query string.
-  const statusFilter = view.fixedStatus || filters.status;
+  }, [searchParams]);
 
   const [docs, setDocs] = useState([]);
   const [tip, setTip] = useState("");
@@ -240,11 +247,12 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
       setLoading(true);
       setError("");
       try {
-        const params = { sort, order };
+        const params = { sort, order, status: view.fixedStatus };
         for (const key of API_FILTER_KEYS) {
-          const value = key === "status" ? statusFilter : filters[key];
-          if (value) params[key] = value;
+          if (filters[key]) params[key] = filters[key];
         }
+        const subValue = view.sub.locked || filters[view.sub.key];
+        if (subValue) params[view.sub.key] = subValue;
         const data = await listDocs(params);
         if (!cancelled) {
           setDocs(Array.isArray(data?.docs) ? data.docs : []);
@@ -260,12 +268,12 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     return () => {
       cancelled = true;
     };
-  }, [hydrated, sort, order, statusFilter, filters.kind, filters.owner, filters.team, filters.user]);
+  }, [hydrated, sort, order, view.fixedStatus, view.sub, filters.kind, filters.owner, filters.team, filters.user, filters.close_reason, filters.event]);
 
   const visibleDocs = useMemo(() => {
     const idNeedle = filters.id.trim().toLowerCase();
     const summaryNeedle = filters.summary.trim().toLowerCase();
-    const dueMode = filters.due;
+    const dueNeedle = filters.due.trim().toLowerCase();
     return docs.filter((doc) => {
       if (view.predicate && !view.predicate(doc)) return false;
       if (idNeedle && !String(doc.id || "").toLowerCase().includes(idNeedle)) {
@@ -277,8 +285,9 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
       ) {
         return false;
       }
-      if (dueMode === "set" && !hasDueDate(doc)) return false;
-      if (dueMode === "none" && hasDueDate(doc)) return false;
+      if (dueNeedle && !String(doc.due_date || "").toLowerCase().includes(dueNeedle)) {
+        return false;
+      }
       return true;
     });
   }, [docs, view, filters.id, filters.summary, filters.due]);
@@ -326,18 +335,23 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
               <tr className="filter-row">
                 {COLUMNS.map((col) => (
                   <th key={`filter-${col.key}`}>
-                    <ColumnFilter
-                      column={col}
-                      value={
-                        view.fixedStatus && col.filterKey === "status"
-                          ? view.fixedStatus
-                          : filters[col.filterKey]
-                      }
-                      disabled={Boolean(view.fixedStatus) && col.filterKey === "status"}
-                      onChange={(value) =>
-                        patchParams({ [col.filterKey]: value })
-                      }
-                    />
+                    {col.key === "status" ? (
+                      <StatusFilter
+                        view={view}
+                        value={filters[view.sub.key]}
+                        onChange={(value) =>
+                          patchParams({ [view.sub.key]: value })
+                        }
+                      />
+                    ) : (
+                      <ColumnFilter
+                        column={col}
+                        value={filters[col.filterKey]}
+                        onChange={(value) =>
+                          patchParams({ [col.filterKey]: value })
+                        }
+                      />
+                    )}
                   </th>
                 ))}
               </tr>

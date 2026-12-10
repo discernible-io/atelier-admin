@@ -5,7 +5,7 @@ import { DocLink } from "../components/DocLink";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
 import { docsListNeighbors, docsListPath } from "../utils/docsListQuery";
-import { shortTeamId } from "../utils/format";
+import { ownerLabel } from "../utils/format";
 import {
   documentBodyMarkdown,
   documentToMarkdown,
@@ -164,22 +164,13 @@ export function DocumentPage() {
             <dl className="detail-list meta-grid">
               <MetaRow label="Status" value={doc.status} />
               <MetaRow label="Due date" value={doc.due_date} />
-              <MetaRow
-                label="Owner"
-                value={
-                  doc.owner
-                    ? doc.user
-                      ? `${doc.owner} · ${doc.user}`
-                      : doc.owner
-                    : ""
-                }
-              />
+              <MetaRow label="Owner" value={ownerLabel(doc)} />
               <MetaRow
                 label="Team"
                 value={
                   doc.team ? (
-                    <DocLink id={doc.team} title={doc.team}>
-                      {shortTeamId(doc.team)}
+                    <DocLink id={doc.team}>
+                      {doc.team}
                     </DocLink>
                   ) : (
                     ""

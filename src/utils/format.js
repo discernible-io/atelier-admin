@@ -1,6 +1,5 @@
-/** Last 6 characters of a team document id for compact UI display. */
-export function shortTeamId(team) {
-  const value = String(team || "").trim();
-  if (!value) return "";
-  return value.length <= 6 ? value : value.slice(-6);
+/** Owner principal with its freeform nickname, e.g. "principal · nickname". */
+export function ownerLabel(doc) {
+  if (!doc?.owner) return "";
+  return doc.user ? `${doc.owner} · ${doc.user}` : doc.owner;
 }

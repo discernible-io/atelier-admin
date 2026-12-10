@@ -9,7 +9,7 @@ import {
   saveDocsListIds,
   saveDocsListQuery,
 } from "../utils/docsListQuery";
-import { shortTeamId } from "../utils/format";
+import { ownerLabel } from "../utils/format";
 
 const COLUMNS = [
   { key: "summary", label: "Summary", filter: "text", filterKey: "summary" },
@@ -388,11 +388,11 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
                     </span>
                   </td>
                   <td>{doc.due_date || "—"}</td>
-                  <td>{doc.owner || "—"}</td>
+                  <td>{ownerLabel(doc) || "—"}</td>
                   <td>
                     {doc.team ? (
-                      <DocLink id={doc.team} title={doc.team}>
-                        {shortTeamId(doc.team)}
+                      <DocLink id={doc.team}>
+                        {doc.team}
                       </DocLink>
                     ) : (
                       "—"

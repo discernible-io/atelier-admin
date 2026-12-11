@@ -43,7 +43,6 @@ function rowLabel(row) {
 
 export function DocumentHistoryPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [rows, setRows] = useState([]);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { getDoc } from "../api/docs";
+import { getPiece } from "../api/pieces";
 import { DocLink } from "../components/DocLink";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
@@ -49,9 +49,9 @@ export function DocumentPage() {
       setLoading(true);
       setError("");
       try {
-        const data = await getDoc(id);
+        const data = await getPiece(id);
         if (!cancelled) {
-          setDoc(data?.doc || null);
+          setDoc(data?.piece || null);
           setWarnings(Array.isArray(data?.warnings) ? data.warnings : []);
           setTip(data?.tip || "");
         }

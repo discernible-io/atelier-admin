@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { listDocs } from "../api/docs";
+import { listPieces } from "../api/pieces";
 import { DocLink } from "../components/DocLink";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
@@ -235,7 +235,8 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     return next;
   }, [searchParams]);
 
-  const [docs, setDocs] = useState([]);
+  const [pieces, setPieces] = useState([]);
+  const [broken, setBroken] = useState([]);
   const [tip, setTip] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -253,9 +254,10 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
         }
         const subValue = view.sub.locked || filters[view.sub.key];
         if (subValue) params[view.sub.key] = subValue;
-        const data = await listDocs(params);
+        const data = await listPieces(params);
         if (!cancelled) {
-          setDocs(Array.isArray(data?.docs) ? data.docs : []);
+          setPieces(Array.isArray(data?.pieces) ? data.pieces : []);
+          setBroken(Array.isArray(data?.broken) ? data.broken : []);
           setTip(data?.tip || "");
         }
       } catch (err) {
@@ -274,7 +276,7 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     const idNeedle = filters.id.trim().toLowerCase();
     const summaryNeedle = filters.summary.trim().toLowerCase();
     const dueNeedle = filters.due.trim().toLowerCase();
-    return docs.filter((doc) => {
+    return pieces.filter((doc) => {
       if (view.predicate && !view.predicate(doc)) return false;
       if (idNeedle && !String(doc.id || "").toLowerCase().includes(idNeedle)) {
         return false;
@@ -290,7 +292,7 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
       }
       return true;
     });
-  }, [docs, view, filters.id, filters.summary, filters.due]);
+  }, [pieces, view, filters.id, filters.summary, filters.due]);
 
   useEffect(() => {
     if (!hydrated || loading) return;
@@ -326,6 +328,12 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
       </header>
 
       {error ? <p className="form-error">{error}</p> : null}
+      {!loading && broken.length > 0 ? (
+        <p className="form-error" role="status">
+          {broken.length} broken piece{broken.length === 1 ? "" : "s"} on disk
+          (unreadable by id — repair via git or break-glass).
+        </p>
+      ) : null}
 
       <section className="panel">
         {loading ? <p className="muted">Loading…</p> : null}

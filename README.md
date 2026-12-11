@@ -4,9 +4,9 @@
   <img src="docs/assets/atelier-cover.jpg" alt="Atelier — a gated git markdown workshop" width="100%" />
 </p>
 
-**Browser admin panel for [Atelier](https://github.com/discernible-io/atelier.git)** — sign in, browse gated markdown documents, and open one to read.
+**Browser admin panel for [Atelier](https://github.com/discernible-io/atelier.git)** — sign in, browse gated markdown pieces, and open one to read.
 
-Pairs with the Atelier gate API (`GET /v1/docs`, `GET /v1/docs/:id`, `GET /v1/tip`). The SPA never holds the atelier API key; nginx (or the Vite dev proxy) injects it server-side after SPA admin login.
+Pairs with the Atelier gate API (`GET /v1/pieces`, `GET /v1/pieces/:id`, `GET /v1/tip`). The SPA never holds the atelier API key; nginx (or the Vite dev proxy) injects it server-side after SPA admin login.
 
 | | |
 | --- | --- |
@@ -21,8 +21,8 @@ Pairs with the Atelier gate API (`GET /v1/docs`, `GET /v1/docs/:id`, `GET /v1/ti
 | Path | Surface |
 | --- | --- |
 | `/login` | SPA admin user/password (`auth_basic`) → session probe (`GET /v1/tip`) |
-| `/` | Document table (`GET /v1/docs`) — filter/sort by team, due date, owner, user, status |
-| `/docs/:id` | Markdown document view (`GET /v1/docs/:id`) |
+| `/` | Piece table (`GET /v1/pieces`) — filter/sort by team, due date, owner, user, status |
+| `/docs/:id` | Markdown piece view (`GET /v1/pieces/:id`) |
 
 ---
 

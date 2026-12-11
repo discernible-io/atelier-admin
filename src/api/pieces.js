@@ -25,16 +25,16 @@ function toQuery(params = {}) {
   return encoded ? `?${encoded}` : "";
 }
 
-/** List documents with optional filter/sort (GET /v1/docs). */
-export async function listDocs(params = {}) {
+/** List pieces with optional filter/sort (GET /v1/pieces). */
+export async function listPieces(params = {}) {
   if (!api.enabled) throw new Error("API not configured");
-  return api.get(`/v1/docs${toQuery(params)}`);
+  return api.get(`/v1/pieces${toQuery(params)}`);
 }
 
-/** Read one document by id (GET /v1/docs/:id). */
-export async function getDoc(id) {
+/** Read one piece by id (GET /v1/pieces/:id). */
+export async function getPiece(id) {
   if (!api.enabled) throw new Error("API not configured");
-  return api.get(`/v1/docs/${encodeURIComponent(id)}`);
+  return api.get(`/v1/pieces/${encodeURIComponent(id)}`);
 }
 
 export { SORT_FIELDS };

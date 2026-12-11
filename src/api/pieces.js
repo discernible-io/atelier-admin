@@ -31,4 +31,22 @@ export async function getPiece(id) {
   return api.get(`/v1/pieces/${encodeURIComponent(id)}`);
 }
 
+/** Git + frontmatter event history for a piece (GET /v1/pieces/:id/history). */
+export async function getPieceHistory(id, { limit = 50, before } = {}) {
+  if (!api.enabled) throw new Error("API not configured");
+  const params = { limit };
+  if (before) params.before = before;
+  return api.get(
+    `/v1/pieces/${encodeURIComponent(id)}/history${toQuery(params)}`
+  );
+}
+
+/** Unified diff of a piece between two commits (GET /v1/pieces/:id/diff). */
+export async function getPieceDiff(id, from, to) {
+  if (!api.enabled) throw new Error("API not configured");
+  return api.get(
+    `/v1/pieces/${encodeURIComponent(id)}/diff${toQuery({ from, to })}`
+  );
+}
+
 export { SORT_FIELDS, toQuery };

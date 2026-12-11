@@ -151,6 +151,13 @@ export function DocumentPage() {
           >
             {showRaw ? "Rendered" : "Markdown source"}
           </button>
+          <Link
+            className="btn btn-ghost"
+            to={`/docs/${encodeURIComponent(id)}/history`}
+            title="Timeline and diff"
+          >
+            History
+          </Link>
         </div>
       </header>
 

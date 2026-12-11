@@ -78,6 +78,18 @@ describe("vendored atelier OpenAPI", () => {
     );
     assert.ok(swagger.paths["/v1/batch"]);
     assert.ok(swagger.paths["/v1/pieces"]);
-    assert.equal(swagger.info["x-skill"].version, "1.5.0");
+    assert.equal(swagger.info["x-skill"].version, "1.6.2");
+  });
+
+  it("exposes the typed history surface the timeline view is built on", () => {
+    const swagger = JSON.parse(
+      readFileSync(path.join(root, "api-docs/target-swagger.json"), "utf8")
+    );
+    const schemas = swagger.components.schemas;
+    assert.ok(swagger.paths["/v1/pieces/{id}/history"]);
+    assert.ok(swagger.paths["/v1/pieces/{id}/diff"]);
+    assert.ok(schemas.HistoryResponse.properties.next_before);
+    const commit = schemas.HistoryCommit.properties;
+    assert.ok(commit.sha && commit.actor && commit.type && commit.changed_fields);
   });
 });

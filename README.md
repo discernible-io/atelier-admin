@@ -26,6 +26,7 @@ Pairs with the Atelier gate API (`GET /v1/pieces`, `GET /v1/pieces/:id`, `GET /v
 | `/` | Authoritative closed pieces |
 | `/graveyard` | Other closed pieces |
 | `/docs/:id` | Markdown piece view (`GET /v1/pieces/:id`) |
+| `/docs/:id/history` | Timeline + diff (`GET /v1/pieces/:id/history`, `GET /v1/pieces/:id/diff`) |
 
 ---
 

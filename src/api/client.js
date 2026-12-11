@@ -137,7 +137,12 @@ async function request(path, options = {}) {
   if (res.status === 204) return null;
   const text = await res.text();
   if (!text) return null;
-  return JSON.parse(text);
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Plain-text endpoints (e.g. GET /v1/pieces/{id}/diff) return non-JSON bodies.
+    return text;
+  }
 }
 
 // Empty API_BASE means same-origin /v1 (nginx injects atelier Bearer; Vite proxies in DEV).

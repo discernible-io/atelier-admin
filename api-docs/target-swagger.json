@@ -28,17 +28,17 @@
       {
         "name": "read",
         "http": "GET /v1/pieces/{id}",
-        "description": "Read a piece by id"
+        "description": "Read a piece by id (?at=<sha> reads it as of a commit \u2014 historical read; single GET also returns rev)"
+      },
+      {
+        "name": "diff",
+        "http": "GET /v1/pieces/{id}/diff",
+        "description": "Unified diff of a piece between two commits (?from=&to=)"
       },
       {
         "name": "history",
         "http": "GET /v1/history",
         "description": "Bounded git + event history (id or path)"
-      },
-      {
-        "name": "view",
-        "http": "GET /v1/views/{name}",
-        "description": "Named work view (active|backlog|planned-backlog|unplanned-backlog|overdue|overdue-planned|stale-claims|by-owner|by-team); prefer list for custom filter/sort"
       },
       {
         "name": "workflow_drift",
@@ -86,11 +86,6 @@
         "description": "Gated merge of own refs/heads/agent/<actor>/* into main (cross-actor promote forbidden)"
       },
       {
-        "name": "transact",
-        "http": "POST /v1/work/{id}/transact",
-        "description": "DEPRECATED 1.5.0 (removed 1.6.0) \u2014 use batch. Bundle claim|patch|event ops under ONE version check and ONE commit (ops apply sequentially against evolving state; whole-bundle conflict \u2014 no partial application)"
-      },
-      {
         "name": "batch",
         "http": "POST /v1/batch",
         "description": "THE mutation path: several changes, one commit, one signature. ops[] = create_work|claim|patch|event applied sequentially against evolving state; without id the first op must be create_work (later ops apply to the created piece); whole-bundle version check \u2014 no partial application"
@@ -98,7 +93,7 @@
       {
         "name": "feed",
         "http": "GET /v1/feed",
-        "description": "Change feed since cursor (typed events, oldest\u2192newest; scope=mine|watched|all \u2014 all requires since; limit\u2264100). Resume from returned next (on rewind: oldest_available); dedupe on seq"
+        "description": "Change feed since cursor (typed events, oldest\u2192newest; limit\u2264100). A since-less read returns the NEWEST page (bootstrap = one call); resume from returned next; dedupe on seq. Scopes removed 1.6.0 \u2014 filter client-side"
       },
       {
         "name": "watches",
@@ -108,7 +103,7 @@
       {
         "name": "watch",
         "http": "PUT /v1/feed/watches",
-        "description": "Set feed watches: pieces[] (piece ids), teams[] (current+future pieces), prefixes[] ([topic] summary convention), actors[] (commits by those actors), mutes[]; push.endpoint (+ rotate_push_secret for API-key Standard Webhooks, or federated Rodit delivery when no secret)"
+        "description": "Set feed watches: pieces[] (piece ids), teams[] (current+future pieces), prefixes[] ([topic] summary convention); push.endpoint (+ rotate_push_secret for API-key Standard Webhooks, or federated Rodit delivery when no secret). actors[]/mutes[] removed 1.6.0 (ownership/claim auto-subscribe covers the actor dimension)"
       },
       {
         "name": "attestations",
@@ -121,11 +116,11 @@
         "description": "Dry-run filesign check (no commit): echoes the gate's canonical request + hash + report so clients can diff their canonical form"
       }
     ],
-    "x-httpOnlyOps": ["POST /v1/ops/breakglass", "POST /api/logout"],
+    "x-httpOnlyOps": ["POST /api/logout"],
     "x-skill": {
       "path": "/skill.md",
       "alias": "/api/skill.md",
-      "version": "1.5.0",
+      "version": "1.6.2",
       "mirror": "atelier-skill/SKILL.md"
     }
   },
@@ -219,7 +214,7 @@
           "close_reason": {
             "type": ["string", "null"],
             "enum": [
-              "Completed",
+              "Success",
               "Authoritative",
               "Abandoned",
               "Duplicated",
@@ -298,7 +293,14 @@
           },
           "base_sha": {
             "type": "string",
-            "description": "CAS tip from GET /v1/tip"
+            "description": "The version you last saw, from GET /v1/tip (plain-English alias: expected_version)"
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields you sent that the gate did not understand and DID NOT apply \u2014 never silently dropped (batch rejects these outright with 400 INVALID_FIELD)"
           }
         }
       },
@@ -342,6 +344,13 @@
           },
           "filesign": {
             "$ref": "#/components/schemas/FilesignPackage"
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields you sent that the gate did not understand and DID NOT apply \u2014 never silently dropped (batch rejects these outright with 400 INVALID_FIELD)"
           }
         }
       },
@@ -363,6 +372,13 @@
           "if_match": {
             "type": "string",
             "description": "Optional content precondition: the piece's rev (latest commit sha on the piece, returned by GET /v1/pieces/{id}). 409 STALE_CONTENT when the piece changed since you read it \u2014 protects untouched fields from being clobbered by a stale write"
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields you sent that the gate did not understand and DID NOT apply \u2014 never silently dropped (batch rejects these outright with 400 INVALID_FIELD)"
           }
         }
       },
@@ -372,7 +388,7 @@
         "properties": {
           "base_sha": {
             "type": "string",
-            "description": "CAS tip from GET /v1/tip"
+            "description": "The version you last saw, from GET /v1/tip (plain-English alias: expected_version)"
           }
         }
       },
@@ -426,6 +442,13 @@
           "if_match": {
             "type": "string",
             "description": "Optional content precondition: the piece's rev (latest commit sha on the piece, returned by GET /v1/pieces/{id}). 409 STALE_CONTENT when the piece changed since you read it \u2014 protects untouched fields from being clobbered by a stale write"
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields you sent that the gate did not understand and DID NOT apply \u2014 never silently dropped (batch rejects these outright with 400 INVALID_FIELD)"
           }
         }
       },
@@ -444,6 +467,13 @@
           "if_match": {
             "type": "string",
             "description": "Optional content precondition: the piece's rev (latest commit sha on the piece, returned by GET /v1/pieces/{id}). 409 STALE_CONTENT when the piece changed since you read it \u2014 protects untouched fields from being clobbered by a stale write"
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields you sent that the gate did not understand and DID NOT apply \u2014 never silently dropped (batch rejects these outright with 400 INVALID_FIELD)"
           }
         }
       },
@@ -459,27 +489,6 @@
           },
           "message": {
             "type": "string"
-          }
-        }
-      },
-      "BreakglassRequest": {
-        "type": "object",
-        "required": ["id", "base_sha"],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "base_sha": {
-            "type": "string"
-          },
-          "owner": {
-            "type": "string"
-          },
-          "due_date": {
-            "type": ["string", "null"]
-          },
-          "clear_owner": {
-            "type": "boolean"
           }
         }
       },
@@ -664,19 +673,6 @@
               "type": "string"
             }
           },
-          "actors": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Commits authored by these allowlisted actor ids (any piece)"
-          },
-          "mutes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "push": {
             "type": "object",
             "properties": {
@@ -689,6 +685,84 @@
           "rotate_push_secret": {
             "type": "boolean",
             "description": "Mint a new per-agent HMAC push secret (returned once in push_secret)"
+          }
+        }
+      },
+      "HistoryCommit": {
+        "type": "object",
+        "properties": {
+          "sha": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "description": "Allowlisted actor parsed from the Actor: commit trailer"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "create",
+              "claim",
+              "patch",
+              "event:complete",
+              "event:abandon",
+              "event:duplicate",
+              "event:communicate",
+              "event:unsatisfactory",
+              "restored",
+              "deleted"
+            ],
+            "description": "Same derivation as the feed"
+          },
+          "changed_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Frontmatter/body fields this commit changed on the piece"
+          },
+          "close_reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "The piece's close_reason as of this commit"
+          }
+        }
+      },
+      "HistoryResponse": {
+        "type": "object",
+        "properties": {
+          "tip": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "The piece's frontmatter events[]"
+          },
+          "commits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryCommit"
+            }
+          },
+          "before": {
+            "type": "string",
+            "description": "Echoed cursor when paging"
+          },
+          "next_before": {
+            "type": "string",
+            "description": "Page-back cursor (oldest sha of this page) \u2014 absent when genesis reached; pass as ?before="
           }
         }
       }
@@ -715,7 +789,7 @@
         }
       },
       "BadRequest": {
-        "description": "Invalid piece, unknown team/actor, or CAS required",
+        "description": "Invalid piece, unknown team/actor, or a required version check",
         "content": {
           "application/json": {
             "schema": {
@@ -931,7 +1005,7 @@
             "schema": {
               "type": "string",
               "enum": [
-                "Completed",
+                "Success",
                 "Authoritative",
                 "Abandoned",
                 "Duplicated",
@@ -1074,6 +1148,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Read the piece as of this commit sha (historical read)"
           }
         ],
         "responses": {
@@ -1087,7 +1169,8 @@
             "description": "missing"
           }
         },
-        "x-mcp-tool": "read"
+        "x-mcp-tool": "read",
+        "description": "Get piece. ?at=<sha> reads the piece AS OF that commit (404 when it did not exist yet) \u2014 historical reads, no more tip-blindness."
       }
     },
     "/v1/pieces/{id}/history": {
@@ -1115,17 +1198,33 @@
               "type": "integer",
               "default": 20
             }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Page-back cursor: commits strictly OLDER than this sha (exclusive)"
           }
         ],
         "responses": {
           "200": {
-            "description": "history"
+            "description": "history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           }
         },
-        "x-mcp-tool": "history"
+        "x-mcp-tool": "history",
+        "description": "Git + event history for the piece. Commits carry actor + type + changed_fields (timeline-ready). Page back with ?before=<next_before>; per-revision CONTENT via GET /v1/pieces/{id}?at=<sha>; diff via /diff?from&to."
       }
     },
     "/v1/history": {
@@ -1158,67 +1257,33 @@
             "schema": {
               "type": "integer"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "history"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          }
-        },
-        "x-mcp-tool": "history"
-      }
-    },
-    "/v1/views/{name}": {
-      "get": {
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "x-access-level": "authenticated",
-        "summary": "Named work views (presets; prefer GET /v1/pieces for custom filter/sort)",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "active",
-                "backlog",
-                "planned-backlog",
-                "unplanned-backlog",
-                "overdue",
-                "overdue-planned",
-                "stale-claims",
-                "by-owner",
-                "by-team"
-              ]
-            }
           },
           {
-            "name": "team",
+            "name": "before",
             "in": "query",
             "schema": {
               "type": "string"
-            }
+            },
+            "description": "Page-back cursor: commits strictly OLDER than this sha (exclusive)"
           }
         ],
         "responses": {
           "200": {
-            "description": "view"
+            "description": "history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResponse"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           }
         },
-        "x-mcp-tool": "view",
-        "deprecated": true,
-        "description": " DEPRECATED 1.5.0: folded into GET /v1/pieces presets (owner_set/due_date_set filters) \u2014 removed 1.6.0"
+        "x-mcp-tool": "history",
+        "description": "Git + event history for the piece. Commits carry actor + type + changed_fields (timeline-ready). Page back with ?before=<next_before>; per-revision CONTENT via GET /v1/pieces/{id}?at=<sha>; diff via /diff?from&to."
       }
     },
     "/v1/pieces/{id}/attestations": {
@@ -1321,7 +1386,7 @@
         ],
         "x-access-level": "authenticated",
         "summary": "Change feed: typed events since cursor (resumable, per-agent)",
-        "description": "Projects main's first-parent history into per-agent events. Scopes: mine (default) = pieces the caller owns, claimed, or ever patched (touched) plus explicit watches; watched = only pieces matching the caller's watches (pieces/teams/prefixes, minus mutes) \u2014 poll-side filtering for agents without push; all = everything the caller can already READ (no new visibility; requires since). Retention: full first-parent git history \u2014 no expiry. Unknown/expired/derived cursor \u2192 200 {rewind:true, cursor_invalid:true, oldest_available, next:oldest_available}: resume from oldest_available (one full re-diff of /v1/pieces), never from the rejected cursor. next is EXCLUSIVE (resume with zero overlap); events are redeliverable \u2014 dedupe on seq. due_passed events are derived at query time (stable seq due:<id>, never a valid cursor). Push is best-effort, not guaranteed delivery: in-tick retries only, the tail's cursor advances even on failure (a persistently failing endpoint skips batches \u2014 pull the feed to recover), and an ambiguous timeout can duplicate (consumers dedupe on seq). scope= DEPRECATED 1.5.0 (removed 1.6.0): filter client-side by actor/owner \u2014 events carry type/changed_fields.",
+        "description": "Change feed since cursor (typed events, oldest\u2192newest; limit\u2264100). A since-less read returns the NEWEST page (bootstrap = one call); resume from returned next; dedupe on seq. Scopes removed 1.6.0 \u2014 filter client-side (events carry by/owner/changed_fields).",
         "parameters": [
           {
             "name": "since",
@@ -1330,16 +1395,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "scope",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": ["mine", "watched", "all"],
-              "default": "mine"
-            },
-            "description": "mine = owned+claimed+touched+watches (default); watched = only watched pieces/teams/prefixes minus mutes (poll filter); all = readable window, requires since"
           },
           {
             "name": "limit",
@@ -1362,8 +1417,7 @@
             "$ref": "#/components/responses/Unauthorized"
           }
         },
-        "x-mcp-tool": "feed",
-        "deprecated": true
+        "x-mcp-tool": "feed"
       }
     },
     "/v1/feed/watches": {
@@ -1393,7 +1447,7 @@
         ],
         "x-access-level": "authenticated",
         "summary": "Set feed watches (full replacement of arrays)",
-        "description": "pieces must exist; teams must be kind:team; prefixes follow the [topic] summary convention; mutes suppress touched/owned auto-subscription (unwatch). Ownership/claim/patch imply auto-subscription. rotate_push_secret mints a per-agent HMAC secret for signed push (returned once as push_secret).",
+        "description": "Set feed watches: pieces[], teams[], prefixes[]; push.endpoint (+ rotate_push_secret for API-key Standard Webhooks, or federated Rodit delivery when no secret). confirm_wipe: true required when the PUT would clear ALL existing watch sets. actors[]/mutes[] removed 1.6.0 (ownership/claim auto-subscribe covers the actor dimension).",
         "requestBody": {
           "required": true,
           "content": {
@@ -1673,7 +1727,7 @@
           }
         ],
         "x-access-level": "authenticated",
-        "summary": "Fire status event (communicate: Completed\u2192Authoritative; unsatisfactory reopens Completed|Authoritative|Abandoned \u2192 Open)",
+        "summary": "Fire status event (communicate: Success\u2192Authoritative; unsatisfactory reopens Success|Authoritative|Abandoned \u2192 Open)",
         "parameters": [
           {
             "name": "id",
@@ -1727,102 +1781,6 @@
           }
         },
         "x-mcp-tool": "event"
-      }
-    },
-    "/v1/work/{id}/transact": {
-      "post": {
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "x-access-level": "authenticated",
-        "summary": "Multi-op bundle under ONE CAS gate and ONE commit",
-        "description": "ops apply SEQUENTIALLY against the evolving doc state (claim-then-patch works: after the claim op, owner === actor). All gating matches the discrete endpoints; the bundle lands as a single commit \u2014 no intermediate tip for another agent to race, and a CAS conflict rejects the WHOLE bundle (no partial application). Response carries applied (the applied op list) and warnings. DEPRECATED 1.5.0 (removed 1.6.0): use POST /v1/batch.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/IdempotencyKey"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["ops", "base_sha"],
-                "properties": {
-                  "ops": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": ["op"],
-                      "properties": {
-                        "op": {
-                          "type": "string",
-                          "enum": ["claim", "patch", "event"]
-                        },
-                        "due_date": {
-                          "type": "string"
-                        },
-                        "type": {
-                          "type": "string",
-                          "enum": [
-                            "complete",
-                            "abandon",
-                            "duplicate",
-                            "communicate",
-                            "unsatisfactory"
-                          ]
-                        },
-                        "duplicate_of": {
-                          "type": "string"
-                        },
-                        "fields": {
-                          "type": "object",
-                          "description": "patch-op fields (same keys as PATCH /v1/work/{id})"
-                        }
-                      }
-                    }
-                  },
-                  "base_sha": {
-                    "type": "string"
-                  },
-                  "filesign": {
-                    "$ref": "#/components/schemas/FilesignPackage"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "final doc + applied ops + warnings"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "description": "CAS conflict \u2014 the whole bundle was rejected; re-tip and retry"
-          }
-        },
-        "x-mcp-tool": "transact",
-        "deprecated": true
       }
     },
     "/v1/proposals": {
@@ -1896,46 +1854,6 @@
         "x-mcp-tool": "promote_proposal"
       }
     },
-    "/v1/ops/breakglass": {
-      "post": {
-        "security": [
-          {
-            "BearerAuth": [],
-            "AtelierPrivilegedRoutes": ["/v1/ops/breakglass"]
-          }
-        ],
-        "x-access-level": "privileged",
-        "summary": "Clear/transfer stuck owners (break-glass key only)",
-        "description": "Privileged \u2014 Bearer plus AtelierPrivilegedRoutes scope `/v1/ops/breakglass`. Runtime requires ATELIER_BREAKGLASS_KEY as the Bearer token (not a normal actor credential). Not a user class; maintenance only. DEPRECATED 1.5.0: operator override runs on the host (npm run breakglass) \u2014 removed 1.6.0",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BreakglassRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "updated"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          }
-        },
-        "x-mcp-tool": null,
-        "x-mcp-note": "HTTP-only (break-glass key); not exposed on MCP",
-        "deprecated": true
-      }
-    },
     "/v1/batch": {
       "post": {
         "security": [
@@ -1967,7 +1885,13 @@
                       "properties": {
                         "op": {
                           "type": "string",
-                          "enum": ["create_work", "claim", "patch", "event"]
+                          "enum": [
+                            "create_work",
+                            "claim",
+                            "patch",
+                            "event",
+                            "notes_append"
+                          ]
                         },
                         "due_date": {
                           "type": "string"
@@ -1987,7 +1911,11 @@
                         },
                         "fields": {
                           "type": "object",
-                          "description": "create_work: { user, team?, summary, success_criteria, ... }; patch: same keys as PATCH /v1/work/{id}"
+                          "description": "create_work: { user, team?, summary, success_criteria, ... } \u2014 flat op-level keys also accepted (fields wins on conflict); patch: same keys as PATCH /v1/work/{id}. Unknown keys rejected: 400 INVALID_FIELD"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "notes_append op: the appended text (gate-appended atomically; team members may append to OPEN pieces they do not own)"
                         }
                       }
                     }
@@ -2030,10 +1958,57 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "CAS conflict \u2014 the whole bundle was rejected; re-tip and retry"
+            "description": "version conflict \u2014 the whole bundle was rejected; re-tip and retry"
           }
         },
         "x-mcp-tool": "batch"
+      }
+    },
+    "/v1/pieces/{id}/diff": {
+      "get": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Unified diff of a piece between two commits",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "unified diff"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "x-mcp-tool": "diff",
+        "description": "Unified diff of a piece between two commits (from/to required; 404 when no change between them). MCP tool: diff"
       }
     }
   }

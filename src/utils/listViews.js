@@ -32,7 +32,7 @@ export const LIST_VIEWS = {
     empty: "Graveyard is empty.",
     sub: {
       key: "close_reason",
-      options: ["Completed", "Abandoned", "Duplicated"],
+      options: ["Success", "Abandoned", "Duplicated"],
     },
     // Gate close_reason is exact-match only; when no sub-filter, drop Authoritative client-side.
     apiParams: { status: "Closed" },

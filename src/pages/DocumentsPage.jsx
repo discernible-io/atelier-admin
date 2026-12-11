@@ -52,7 +52,8 @@ const QUERY_KEYS = [
 
 function statusClass(status, closeReason) {
   if (status === "Open") return "status-Open";
-  if (closeReason === "Completed" || closeReason === "Authoritative") {
+  // Gate 1.6.2 renamed the close reason "Completed" → "Success" (read-side is normalized).
+  if (closeReason === "Success" || closeReason === "Authoritative") {
     return "status-Closed-ok";
   }
   return "status-Closed";

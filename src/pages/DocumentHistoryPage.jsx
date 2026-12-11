@@ -36,11 +36,6 @@ function typeBadgeClass(type) {
   return `history-type-${typeLabel(value)}`;
 }
 
-function rowLabel(row) {
-  if (!row) return "—";
-  return `${shortSha(row.sha)} · ${typeLabel(row.type)} · ${atLabel(row.at)}`;
-}
-
 export function DocumentHistoryPage() {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -272,36 +267,10 @@ export function DocumentHistoryPage() {
           <section className="panel history-panel">
             <div className="history-head">
               <h3>Timeline</h3>
-              <div className="history-pair-selects">
-                <label>
-                  Before
-                  <select
-                    value={from}
-                    onChange={(e) => selectPair(e.target.value, to)}
-                  >
-                    <option value="">—</option>
-                    {rows.map((row) => (
-                      <option key={row.sha} value={row.sha}>
-                        {rowLabel(row)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  After
-                  <select
-                    value={to}
-                    onChange={(e) => selectPair(from, e.target.value)}
-                  >
-                    <option value="">—</option>
-                    {rows.map((row) => (
-                      <option key={row.sha} value={row.sha}>
-                        {rowLabel(row)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+              <p className="muted history-hint">
+                click a row to compare it with its parent · “base” picks the
+                older side
+              </p>
             </div>
             <ol className="history-rail">
               {rows.map((row) => (
@@ -311,29 +280,54 @@ export function DocumentHistoryPage() {
                     row.sha === from ? " is-from" : ""
                   }`}
                 >
-                  <Link
-                    to={stepHref(row)}
-                    title={`Compare with parent — ${row.message || "no message"}`}
-                  >
-                    <span className="history-dot" aria-hidden="true" />
-                    <span className="history-when">{atLabel(row.at)}</span>
-                    <span className={`badge ${typeBadgeClass(row.type)}`}>
-                      {typeLabel(row.type)}
-                    </span>
-                    <span className="history-actor">{row.actor || "—"}</span>
-                    {row.close_reason ? (
-                      <span className="muted">close: {row.close_reason}</span>
-                    ) : null}
-                    {Array.isArray(row.changed_fields) &&
-                    row.changed_fields.length ? (
-                      <span className="history-fields">
-                        {row.changed_fields.map((field) => (
-                          <code key={field}>{field}</code>
-                        ))}
+                  <div className="history-row-line">
+                    <Link
+                      to={stepHref(row)}
+                      title={`Compare with parent — ${row.message || "no message"}`}
+                    >
+                      <span className="history-dot" aria-hidden="true" />
+                      <span className="history-when">{atLabel(row.at)}</span>
+                      <span className={`badge ${typeBadgeClass(row.type)}`}>
+                        {typeLabel(row.type)}
                       </span>
-                    ) : null}
-                    <code className="history-sha">{shortSha(row.sha)}</code>
-                  </Link>
+                      <span className="history-actor">{row.actor || "—"}</span>
+                      {row.close_reason ? (
+                        <span className="muted">close: {row.close_reason}</span>
+                      ) : null}
+                      {Array.isArray(row.changed_fields) &&
+                      row.changed_fields.length ? (
+                        <span className="history-fields">
+                          {row.changed_fields.map((field) => (
+                            <code key={field}>{field}</code>
+                          ))}
+                        </span>
+                      ) : null}
+                      <code className="history-sha">{shortSha(row.sha)}</code>
+                    </Link>
+                    <button
+                      type="button"
+                      className={`history-base${row.sha === from ? " is-set" : ""}`}
+                      aria-pressed={row.sha === from}
+                      title={
+                        row.sha === from
+                          ? "Clear base — back to parent diff"
+                          : "Diff from this revision"
+                      }
+                      onClick={() => {
+                        if (row.sha === from) {
+                          // Toggle off: back to the parent-of-To default.
+                          const parent = toRow
+                            ? rows[rows.findIndex((r) => r.sha === to) + 1]
+                            : null;
+                          selectPair(parent ? parent.sha : "", to);
+                        } else {
+                          selectPair(row.sha, to || rows[0].sha);
+                        }
+                      }}
+                    >
+                      base
+                    </button>
+                  </div>
                 </li>
               ))}
             </ol>
@@ -352,9 +346,9 @@ export function DocumentHistoryPage() {
           <section className="panel diff-panel">
             <h3>
               {fromRow && toRow
-                ? `${fromRow.actor || shortSha(from)} → ${
+                ? `${fromRow.actor || shortSha(from)} (${shortSha(from)}) → ${
                     toRow.actor || shortSha(to)
-                  }`
+                  } (${shortSha(to)})`
                 : "Diff"}
               {stats ? (
                 <span className="muted">

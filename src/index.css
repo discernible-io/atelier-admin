@@ -562,99 +562,48 @@ code {
 /* History timeline */
 .history-head {
   display: flex;
-  justify-content: space-between;
   align-items: end;
   gap: 1rem;
   flex-wrap: wrap;
 }
 
-.history-hint {
-  margin: 0;
-  font-size: 0.78rem;
+.history-head label {
+  flex: 1 1 18rem;
+  min-width: 14rem;
 }
 
-.history-rail {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.15rem;
-}
-
-.history-row-line {
-  display: flex;
-  align-items: stretch;
-  gap: 0.4rem;
-}
-
-.history-row-line > a {
-  flex: 1;
-  min-width: 0;
-}
-
-.history-base {
+.history-older {
   flex: 0 0 auto;
-  align-self: center;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink-soft);
-  font-size: 0.72rem;
-  padding: 0.1rem 0.5rem;
-  cursor: pointer;
 }
 
-.history-base:hover {
-  border-color: var(--sky-deep);
-  color: var(--sky-deep);
+.history-summary {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.75rem;
 }
 
-.history-base.is-set {
-  background: rgba(95, 135, 166, 0.18);
-  border-color: var(--sky-deep);
-  color: var(--sky-deep);
-  font-weight: 600;
-}
-
-.history-row a {
+.history-summary-row {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
-  padding: 0.3rem 0.5rem;
+  padding: 0.25rem 0.5rem;
   border-radius: var(--radius);
-  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
 }
 
-.history-row a:hover {
-  background: rgba(95, 135, 166, 0.1);
-  text-decoration: none;
-}
-
-.history-row.is-from a {
-  background: rgba(95, 135, 166, 0.12);
-}
-
-.history-row.is-to a {
-  background: rgba(95, 135, 166, 0.22);
-}
-
-.history-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--sky-deep);
-  flex: 0 0 auto;
-}
-
-.history-when {
-  font-size: 0.78rem;
-  color: var(--ink-soft);
-  min-width: 10.5rem;
-}
-
-.history-actor {
+.history-side {
+  font-size: 0.72rem;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+  flex: 0 0 3.5rem;
+}
+
+.history-summary-row .history-sha {
+  margin-left: auto;
 }
 
 .history-fields {
@@ -671,14 +620,13 @@ code {
   padding: 0.05rem 0.3rem;
 }
 
-.history-sha {
-  margin-left: auto;
-  font-size: 0.75rem;
-  color: var(--ink-soft);
+.history-actor {
+  font-weight: 600;
 }
 
-.history-older {
-  margin-top: 0.75rem;
+.history-sha {
+  font-size: 0.75rem;
+  color: var(--ink-soft);
 }
 
 .history-type-create,

@@ -36,6 +36,46 @@ function typeBadgeClass(type) {
   return `history-type-${typeLabel(value)}`;
 }
 
+function rowLabel(row) {
+  if (!row) return "—";
+  return `${shortSha(row.sha)} · ${typeLabel(row.type)} · ${atLabel(row.at)}`;
+}
+
+function PairSummaryRow({ side, row }) {
+  if (!row) {
+    return (
+      <div className="history-summary-row">
+        <span className="history-side">{side}</span>
+        <span className="muted">—</span>
+      </div>
+    );
+  }
+  return (
+    <div
+      className="history-summary-row"
+      title={row.message || "no commit message"}
+    >
+      <span className="history-side">{side}</span>
+      <span className={`badge ${typeBadgeClass(row.type)}`}>
+        {typeLabel(row.type)}
+      </span>
+      <span className="history-actor">{row.actor || "—"}</span>
+      <span className="muted">{atLabel(row.at)}</span>
+      {row.close_reason ? (
+        <span className="muted">close: {row.close_reason}</span>
+      ) : null}
+      {Array.isArray(row.changed_fields) && row.changed_fields.length ? (
+        <span className="history-fields">
+          {row.changed_fields.map((field) => (
+            <code key={field}>{field}</code>
+          ))}
+        </span>
+      ) : null}
+      <code className="history-sha">{shortSha(row.sha)}</code>
+    </div>
+  );
+}
+
 export function DocumentHistoryPage() {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -266,81 +306,50 @@ export function DocumentHistoryPage() {
         <>
           <section className="panel history-panel">
             <div className="history-head">
-              <h3>Timeline</h3>
-              <p className="muted history-hint">
-                click a row to compare it with its parent · “base” picks the
-                older side
-              </p>
-            </div>
-            <ol className="history-rail">
-              {rows.map((row) => (
-                <li
-                  key={row.sha}
-                  className={`history-row${row.sha === to ? " is-to" : ""}${
-                    row.sha === from ? " is-from" : ""
-                  }`}
+              <label>
+                Before
+                <select
+                  value={from}
+                  onChange={(e) => selectPair(e.target.value, to)}
                 >
-                  <div className="history-row-line">
-                    <Link
-                      to={stepHref(row)}
-                      title={`Compare with parent — ${row.message || "no message"}`}
-                    >
-                      <span className="history-dot" aria-hidden="true" />
-                      <span className="history-when">{atLabel(row.at)}</span>
-                      <span className={`badge ${typeBadgeClass(row.type)}`}>
-                        {typeLabel(row.type)}
-                      </span>
-                      <span className="history-actor">{row.actor || "—"}</span>
-                      {row.close_reason ? (
-                        <span className="muted">close: {row.close_reason}</span>
-                      ) : null}
-                      {Array.isArray(row.changed_fields) &&
-                      row.changed_fields.length ? (
-                        <span className="history-fields">
-                          {row.changed_fields.map((field) => (
-                            <code key={field}>{field}</code>
-                          ))}
-                        </span>
-                      ) : null}
-                      <code className="history-sha">{shortSha(row.sha)}</code>
-                    </Link>
-                    <button
-                      type="button"
-                      className={`history-base${row.sha === from ? " is-set" : ""}`}
-                      aria-pressed={row.sha === from}
-                      title={
-                        row.sha === from
-                          ? "Clear base — back to parent diff"
-                          : "Diff from this revision"
-                      }
-                      onClick={() => {
-                        if (row.sha === from) {
-                          // Toggle off: back to the parent-of-To default.
-                          const parent = toRow
-                            ? rows[rows.findIndex((r) => r.sha === to) + 1]
-                            : null;
-                          selectPair(parent ? parent.sha : "", to);
-                        } else {
-                          selectPair(row.sha, to || rows[0].sha);
-                        }
-                      }}
-                    >
-                      base
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            {nextBefore ? (
-              <button
-                type="button"
-                className="btn btn-ghost history-older"
-                onClick={loadOlder}
-                disabled={loadingMore}
-              >
-                {loadingMore ? "Loading…" : "Load older"}
-              </button>
-            ) : null}
+                  <option value="">—</option>
+                  {rows.map((row) => (
+                    <option key={row.sha} value={row.sha}>
+                      {rowLabel(row)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                After
+                <select
+                  value={to}
+                  onChange={(e) => selectPair(from, e.target.value)}
+                >
+                  <option value="">—</option>
+                  {rows.map((row) => (
+                    <option key={row.sha} value={row.sha}>
+                      {rowLabel(row)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {nextBefore ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost history-older"
+                  onClick={loadOlder}
+                  disabled={loadingMore}
+                >
+                  {loadingMore ? "Loading…" : "Load older"}
+                </button>
+              ) : null}
+            </div>
+
+            <div className="history-summary">
+              <PairSummaryRow side="After" row={toRow} />
+              <PairSummaryRow side="Before" row={fromRow} />
+            </div>
           </section>
 
           <section className="panel diff-panel">
@@ -365,7 +374,7 @@ export function DocumentHistoryPage() {
               </p>
             ) : null}
             {!from && !to ? (
-              <p className="muted">Select a revision from the timeline.</p>
+              <p className="muted">Select a revision above.</p>
             ) : null}
             {loadingDiff ? <p className="muted">Loading diff…</p> : null}
             {diffError ? <p className="form-error">{diffError}</p> : null}

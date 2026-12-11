@@ -10,6 +10,7 @@
   "scripts": {
     "preinstall": "node scripts/enforce-minimum-package-age.js",
     "env:sync": "sh scripts/sync-branch-env.sh",
+    "sync:openapi": "sh scripts/sync-atelier-openapi.sh",
     "validate:env": "node scripts/validate-env-files.mjs",
     "lint": "node scripts/validate-env-files.mjs",
     "test": "node --test test/*.test.mjs",

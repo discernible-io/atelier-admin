@@ -1,4 +1,5 @@
 import { api } from "./client";
+import { toQuery } from "../utils/piecesQuery";
 
 const SORT_FIELDS = [
   "due_date",
@@ -9,20 +10,13 @@ const SORT_FIELDS = [
   "close_reason",
   "kind",
   "id",
+  "rodit_id",
+  "event",
+  "approved_by",
 ];
 
 export function isSortField(value) {
   return SORT_FIELDS.includes(value);
-}
-
-function toQuery(params = {}) {
-  const qs = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === "") continue;
-    qs.set(key, String(value));
-  }
-  const encoded = qs.toString();
-  return encoded ? `?${encoded}` : "";
 }
 
 /** List pieces with optional filter/sort (GET /v1/pieces). */
@@ -37,4 +31,4 @@ export async function getPiece(id) {
   return api.get(`/v1/pieces/${encodeURIComponent(id)}`);
 }
 
-export { SORT_FIELDS };
+export { SORT_FIELDS, toQuery };

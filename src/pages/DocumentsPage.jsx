@@ -10,6 +10,7 @@ import {
   saveDocsListQuery,
 } from "../utils/docsListQuery";
 import { ownerLabel } from "../utils/format";
+import { LIST_VIEWS, buildListPiecesParams } from "../utils/listViews";
 
 const COLUMNS = [
   { key: "summary", label: "Summary", filter: "text", filterKey: "summary" },
@@ -76,66 +77,6 @@ function SortHeader({ field, label, sort, order, onSort }) {
   );
 }
 
-function hasDueDate(doc) {
-  const value = doc?.due_date;
-  return value !== undefined && value !== null && String(value).trim() !== "";
-}
-
-function hasOwner(doc) {
-  return Boolean(String(doc?.owner || "").trim());
-}
-
-/**
- * Sidebar list views. `fixedStatus` pins the API status filter and `sub`
- * narrows it further: `locked` fixes the sub filter (rendered disabled),
- * otherwise `options` are offered in the Status column select — API param
- * `close_reason` for closed views, `event` (latest frontmatter event) for
- * open ones. `predicate` narrows results client-side on top of that.
- */
-const VIEWS = {
-  documents: {
-    title: "Documents",
-    description: "Closed and Authoritative",
-    fixedStatus: "Closed",
-    sub: { key: "close_reason", locked: "Authoritative" },
-    predicate: null,
-    empty: "No documents.",
-  },
-  graveyard: {
-    title: "Graveyard",
-    description: "Closed but not Authoritative",
-    fixedStatus: "Closed",
-    sub: {
-      key: "close_reason",
-      options: ["Completed", "Abandoned", "Duplicated"],
-    },
-    predicate: (doc) => doc.close_reason !== "Authoritative",
-    empty: "Graveyard is empty.",
-  },
-  tasks: {
-    title: "Tasks",
-    description: "Open with an owner and a due date",
-    fixedStatus: "Open",
-    sub: {
-      key: "event",
-      options: ["create", "communicate", "unsatisfactory"],
-    },
-    predicate: (doc) => hasOwner(doc) && hasDueDate(doc),
-    empty: "No tasks.",
-  },
-  backlog: {
-    title: "Backlog",
-    description: "Open without an owner",
-    fixedStatus: "Open",
-    sub: {
-      key: "event",
-      options: ["create", "communicate", "unsatisfactory"],
-    },
-    predicate: (doc) => !hasOwner(doc),
-    empty: "Backlog is empty.",
-  },
-};
-
 function optionLabel(value) {
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
 }
@@ -196,7 +137,7 @@ function ColumnFilter({ column, value, onChange }) {
 }
 
 export function DocumentsPage({ view: viewKey = "documents" }) {
-  const view = VIEWS[viewKey] || VIEWS.documents;
+  const view = LIST_VIEWS[viewKey] || LIST_VIEWS.documents;
   const isListView = viewKey === "documents";
   const [searchParams, setSearchParams] = useSearchParams();
   const [hydrated, setHydrated] = useState(false);
@@ -248,12 +189,7 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
       setLoading(true);
       setError("");
       try {
-        const params = { sort, order, status: view.fixedStatus };
-        for (const key of API_FILTER_KEYS) {
-          if (filters[key]) params[key] = filters[key];
-        }
-        const subValue = view.sub.locked || filters[view.sub.key];
-        if (subValue) params[view.sub.key] = subValue;
+        const params = buildListPiecesParams(view, { sort, order, filters });
         const data = await listPieces(params);
         if (!cancelled) {
           setPieces(Array.isArray(data?.pieces) ? data.pieces : []);
@@ -270,14 +206,28 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     return () => {
       cancelled = true;
     };
-  }, [hydrated, sort, order, view.fixedStatus, view.sub, filters.kind, filters.owner, filters.team, filters.user, filters.close_reason, filters.event]);
+  }, [
+    hydrated,
+    sort,
+    order,
+    view,
+    filters.kind,
+    filters.owner,
+    filters.team,
+    filters.user,
+    filters.close_reason,
+    filters.event,
+  ]);
 
   const visibleDocs = useMemo(() => {
     const idNeedle = filters.id.trim().toLowerCase();
     const summaryNeedle = filters.summary.trim().toLowerCase();
     const dueNeedle = filters.due.trim().toLowerCase();
+    // Graveyard: drop Authoritative client-side when close_reason is unset (exact-match only on gate).
+    const usePredicate =
+      typeof view.predicate === "function" && !filters[view.sub.key];
     return pieces.filter((doc) => {
-      if (view.predicate && !view.predicate(doc)) return false;
+      if (usePredicate && !view.predicate(doc)) return false;
       if (idNeedle && !String(doc.id || "").toLowerCase().includes(idNeedle)) {
         return false;
       }
@@ -292,7 +242,15 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
       }
       return true;
     });
-  }, [pieces, view, filters.id, filters.summary, filters.due]);
+  }, [
+    pieces,
+    view,
+    filters.id,
+    filters.summary,
+    filters.due,
+    filters.close_reason,
+    filters.event,
+  ]);
 
   useEffect(() => {
     if (!hydrated || loading) return;

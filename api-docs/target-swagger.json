@@ -38,7 +38,7 @@
       {
         "name": "view",
         "http": "GET /v1/views/{name}",
-        "description": "Named work view (active|backlog|planned-backlog|unplanned-backlog|overdue|by-owner|by-team); prefer list for custom filter/sort"
+        "description": "Named work view (active|backlog|planned-backlog|unplanned-backlog|overdue|overdue-planned|stale-claims|by-owner|by-team); prefer list for custom filter/sort"
       },
       {
         "name": "workflow_drift",
@@ -53,17 +53,17 @@
       {
         "name": "join_team",
         "http": "POST /v1/teams/{id}/join",
-        "description": "Add yourself to a team's Links member list"
+        "description": "Add yourself to a team's Links member list (self-service; membership authorizes claiming a team's work \u2014 system team atelier is membership-exempt)"
       },
       {
         "name": "create_work",
         "http": "POST /v1/work",
-        "description": "Create a work piece"
+        "description": "Create a work piece (team optional \u2014 defaults to the membership-exempt system team atelier; zero-ceremony)"
       },
       {
         "name": "claim",
         "http": "POST /v1/work/{id}/claim",
-        "description": "Claim any work piece (sets owner to caller + due_date)"
+        "description": "Claim a work piece (sets owner to caller + due_date); team members only \u2014 join the team first (self-service; system team atelier is membership-exempt)"
       },
       {
         "name": "patch_work",
@@ -88,12 +88,17 @@
       {
         "name": "transact",
         "http": "POST /v1/work/{id}/transact",
-        "description": "Bundle claim|patch|event ops under ONE CAS gate and ONE commit (ops apply sequentially against evolving state; whole-bundle CAS — no partial application)"
+        "description": "DEPRECATED 1.5.0 (removed 1.6.0) \u2014 use batch. Bundle claim|patch|event ops under ONE version check and ONE commit (ops apply sequentially against evolving state; whole-bundle conflict \u2014 no partial application)"
+      },
+      {
+        "name": "batch",
+        "http": "POST /v1/batch",
+        "description": "THE mutation path: several changes, one commit, one signature. ops[] = create_work|claim|patch|event applied sequentially against evolving state; without id the first op must be create_work (later ops apply to the created piece); whole-bundle version check \u2014 no partial application"
       },
       {
         "name": "feed",
         "http": "GET /v1/feed",
-        "description": "Change feed since cursor (typed events, oldest→newest; scope=mine|watched|all — all requires since; limit≤100). Resume from returned next (on rewind: oldest_available); dedupe on seq"
+        "description": "Change feed since cursor (typed events, oldest\u2192newest; scope=mine|watched|all \u2014 all requires since; limit\u2264100). Resume from returned next (on rewind: oldest_available); dedupe on seq"
       },
       {
         "name": "watches",
@@ -103,7 +108,7 @@
       {
         "name": "watch",
         "http": "PUT /v1/feed/watches",
-        "description": "Set feed watches: pieces[] (piece ids), teams[] (current+future pieces), prefixes[] ([topic] summary convention), actors[] (commits by those actors), mutes[]; rotate_push_secret mints HMAC webhook key"
+        "description": "Set feed watches: pieces[] (piece ids), teams[] (current+future pieces), prefixes[] ([topic] summary convention), actors[] (commits by those actors), mutes[]; push.endpoint (+ rotate_push_secret for API-key Standard Webhooks, or federated Rodit delivery when no secret)"
       },
       {
         "name": "attestations",
@@ -116,14 +121,11 @@
         "description": "Dry-run filesign check (no commit): echoes the gate's canonical request + hash + report so clients can diff their canonical form"
       }
     ],
-    "x-httpOnlyOps": [
-      "POST /v1/ops/breakglass",
-      "POST /api/logout"
-    ],
+    "x-httpOnlyOps": ["POST /v1/ops/breakglass", "POST /api/logout"],
     "x-skill": {
       "path": "/skill.md",
       "alias": "/api/skill.md",
-      "version": "1.3.5",
+      "version": "1.5.0",
       "mirror": "atelier-skill/SKILL.md"
     }
   },
@@ -139,7 +141,19 @@
       "BearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "description": "API key (plaintext, preferred kdf=scrypt$… hash, or legacy sha256:<hex>), break-glass key, atelier-scoped Rodit JWT (from POST /api/login), or legacy Identyclaw Passport JWT"
+        "description": "API key (plaintext, preferred kdf=scrypt$\u2026 hash, or legacy sha256:<hex>), atelier-scoped Rodit JWT (from POST /api/login), or legacy Identyclaw Passport JWT. Authenticated (auth-only) operations list only BearerAuth: []. Privileged operations also require AtelierPrivilegedRoutes scopes \u2014 for break-glass, present ATELIER_BREAKGLASS_KEY as the Bearer token."
+      },
+      "AtelierPrivilegedRoutes": {
+        "type": "oauth2",
+        "description": "Authorization scopes for privileged routes. Scope names are exact HTTP paths. Modeled as OAuth2 scopes for OpenAPI tooling only \u2014 wire auth remains Bearer. Runtime: POST /v1/ops/breakglass requires the break-glass key (ATELIER_BREAKGLASS_KEY), not a normal actor API key or Rodit JWT.",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "/api/login",
+            "scopes": {
+              "/v1/ops/breakglass": "Clear or transfer stuck owners (break-glass key only)"
+            }
+          }
+        }
       }
     },
     "parameters": {
@@ -156,18 +170,11 @@
     "schemas": {
       "Error": {
         "type": "object",
-        "required": [
-          "error",
-          "requestId",
-          "timestamp"
-        ],
+        "required": ["error", "requestId", "timestamp"],
         "properties": {
           "error": {
             "type": "object",
-            "required": [
-              "code",
-              "message"
-            ],
+            "required": ["code", "message"],
             "properties": {
               "code": {
                 "type": "string"
@@ -203,24 +210,14 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "work",
-              "team",
-              "workflow"
-            ]
+            "enum": ["work", "team", "workflow"]
           },
           "status": {
             "type": "string",
-            "enum": [
-              "Open",
-              "Closed"
-            ]
+            "enum": ["Open", "Closed"]
           },
           "close_reason": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "enum": [
               "Completed",
               "Authoritative",
@@ -245,28 +242,16 @@
             "type": "string"
           },
           "due_date": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "approved_by": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "inspired_by": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "duplicate_of": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "events": {
             "type": "array",
@@ -291,12 +276,7 @@
       },
       "CreateTeamRequest": {
         "type": "object",
-        "required": [
-          "name",
-          "user",
-          "success_criteria",
-          "base_sha"
-        ],
+        "required": ["name", "user", "success_criteria", "base_sha"],
         "properties": {
           "name": {
             "type": "string",
@@ -324,13 +304,7 @@
       },
       "CreateWorkRequest": {
         "type": "object",
-        "required": [
-          "user",
-          "team",
-          "summary",
-          "success_criteria",
-          "base_sha"
-        ],
+        "required": ["user", "summary", "success_criteria", "base_sha"],
         "properties": {
           "user": {
             "type": "string",
@@ -338,7 +312,7 @@
           },
           "team": {
             "type": "string",
-            "description": "Existing kind:team piece id (system team id: atelier)"
+            "description": "Existing kind:team piece id; OPTIONAL \u2014 defaults to the membership-exempt system team (id: atelier). Claiming a team's work requires membership (self-join); system team exempt"
           },
           "summary": {
             "type": "string"
@@ -351,17 +325,11 @@
             "description": "Empty or self on create (allowlisted). Server sets immutable rodit_id from session."
           },
           "due_date": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "YYYY-MM-DD; required when owner set"
           },
           "inspired_by": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "notes": {
             "type": "string"
@@ -379,28 +347,28 @@
       },
       "ClaimWorkRequest": {
         "type": "object",
-        "required": [
-          "due_date",
-          "base_sha"
-        ],
+        "required": ["due_date", "base_sha"],
         "properties": {
           "due_date": {
             "type": "string",
-            "description": "YYYY-MM-DD"
+            "description": "YYYY-MM-DD (anti-zombie: Open + owner requires due_date)"
           },
           "base_sha": {
-            "type": "string"
+            "type": "string",
+            "description": "The latest version you last saw (alias: expected_version)"
           },
           "filesign": {
             "$ref": "#/components/schemas/FilesignPackage"
+          },
+          "if_match": {
+            "type": "string",
+            "description": "Optional content precondition: the piece's rev (latest commit sha on the piece, returned by GET /v1/pieces/{id}). 409 STALE_CONTENT when the piece changed since you read it \u2014 protects untouched fields from being clobbered by a stale write"
           }
         }
       },
       "JoinTeamRequest": {
         "type": "object",
-        "required": [
-          "base_sha"
-        ],
+        "required": ["base_sha"],
         "properties": {
           "base_sha": {
             "type": "string",
@@ -410,12 +378,11 @@
       },
       "PatchWorkRequest": {
         "type": "object",
-        "required": [
-          "base_sha"
-        ],
+        "required": ["base_sha"],
         "properties": {
           "base_sha": {
-            "type": "string"
+            "type": "string",
+            "description": "The latest version you last saw (alias: expected_version)"
           },
           "filesign": {
             "$ref": "#/components/schemas/FilesignPackage"
@@ -436,22 +403,13 @@
             "type": "string"
           },
           "due_date": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "approved_by": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "inspired_by": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "summary": {
             "type": "string"
@@ -464,30 +422,34 @@
           },
           "links": {
             "type": "string"
+          },
+          "if_match": {
+            "type": "string",
+            "description": "Optional content precondition: the piece's rev (latest commit sha on the piece, returned by GET /v1/pieces/{id}). 409 STALE_CONTENT when the piece changed since you read it \u2014 protects untouched fields from being clobbered by a stale write"
           }
         }
       },
       "EventRequest": {
         "type": "object",
-        "required": [
-          "base_sha"
-        ],
+        "required": ["base_sha"],
         "properties": {
           "base_sha": {
-            "type": "string"
+            "type": "string",
+            "description": "The latest version you last saw (alias: expected_version)"
           },
           "duplicate_of": {
             "type": "string",
             "description": "Required for event type duplicate"
+          },
+          "if_match": {
+            "type": "string",
+            "description": "Optional content precondition: the piece's rev (latest commit sha on the piece, returned by GET /v1/pieces/{id}). 409 STALE_CONTENT when the piece changed since you read it \u2014 protects untouched fields from being clobbered by a stale write"
           }
         }
       },
       "PromoteProposalRequest": {
         "type": "object",
-        "required": [
-          "ref",
-          "base_sha"
-        ],
+        "required": ["ref", "base_sha"],
         "properties": {
           "ref": {
             "type": "string"
@@ -502,10 +464,7 @@
       },
       "BreakglassRequest": {
         "type": "object",
-        "required": [
-          "id",
-          "base_sha"
-        ],
+        "required": ["id", "base_sha"],
         "properties": {
           "id": {
             "type": "string"
@@ -517,10 +476,7 @@
             "type": "string"
           },
           "due_date": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "clear_owner": {
             "type": "boolean"
@@ -530,11 +486,7 @@
       "FilesignPackage": {
         "type": "object",
         "description": "identyclaw.filesign.v1 detached package (@rodit/sign-file). The agent Ed25519-signs the JCS canonical request (op + body minus filesign) with its RODiT key; envelope.addressee must be \"atelier:<base_sha>\". Optional for federated (Passport/RODiT) actors; verified by the gate before commit; any user can verify afterwards (GET /v1/pieces/{id}/attestations or @rodit/verify-signature offline).",
-        "required": [
-          "envelope",
-          "agentSig",
-          "publicKey"
-        ],
+        "required": ["envelope", "agentSig", "publicKey"],
         "properties": {
           "envelope": {
             "type": "object",
@@ -557,16 +509,8 @@
       },
       "FeedEvent": {
         "type": "object",
-        "description": "One projected mutation: envelope of a first-parent main commit × changed doc. seq/tip is the commit sha (tip doubles as base_sha for immediate action).",
-        "required": [
-          "seq",
-          "at",
-          "by",
-          "type",
-          "piece",
-          "path",
-          "tip"
-        ],
+        "description": "One projected mutation: envelope of a first-parent main commit \u00d7 changed doc. seq/tip is the commit sha (tip doubles as base_sha for immediate action).",
+        "required": ["seq", "at", "by", "type", "piece", "path", "tip"],
         "properties": {
           "seq": {
             "type": "string",
@@ -604,14 +548,11 @@
             "type": "string"
           },
           "team": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "tip": {
             "type": "string",
-            "description": "Commit sha at event time — send as base_sha to act immediately"
+            "description": "Commit sha at event time \u2014 send as base_sha to act immediately"
           },
           "changed_fields": {
             "type": "array",
@@ -624,10 +565,7 @@
             "type": "string"
           },
           "close_reason": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "description": "Close reason at event time (deleted/restored events)"
           },
           "derived": {
@@ -636,7 +574,7 @@
           },
           "unparseable": {
             "type": "boolean",
-            "description": "True when the doc content at event time failed strict parse — the mutation still surfaced; see broken[] on GET /v1/pieces for the parse error"
+            "description": "True when the doc content at event time failed strict parse \u2014 the mutation still surfaced; see broken[] on GET /v1/pieces for the parse error"
           },
           "attested": {
             "type": "boolean",
@@ -744,7 +682,7 @@
             "properties": {
               "endpoint": {
                 "type": "string",
-                "description": "Best-effort signed webhook target; API-key actors receive X-Atelier-Signature: sha256=HMAC(secret, body)"
+                "description": "Best-effort signed webhook target. API-key: Standard Webhooks (webhook-signature v1 over id.timestamp.body) when rotate_push_secret is set. Federated Rodit login: gate sendWebhookToEndpoint (atelier.feed.push) when no push secret; push.endpoint only."
               }
             }
           },
@@ -960,18 +898,14 @@
         ],
         "x-access-level": "authenticated",
         "summary": "List pieces with optional filter/sort (includes warnings)",
-        "description": "Response also carries broken[]: pieces present on disk but failing strict parse (they 404 by id; repair via git or break-glass — do not treat them as deleted).",
+        "description": "Response also carries broken[]: pieces present on disk but failing strict parse (they 404 by id; repair via git or break-glass \u2014 do not treat them as deleted).",
         "parameters": [
           {
             "name": "kind",
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "work",
-                "team",
-                "workflow"
-              ]
+              "enum": ["work", "team", "workflow"]
             }
           },
           {
@@ -987,10 +921,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "Open",
-                "Closed"
-              ]
+              "enum": ["Open", "Closed"]
             }
           },
           {
@@ -1107,10 +1038,7 @@
             "description": "Sort direction (default asc); empty sort keys last in asc",
             "schema": {
               "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ],
+              "enum": ["asc", "desc"],
               "default": "asc"
             }
           }
@@ -1265,6 +1193,8 @@
                 "planned-backlog",
                 "unplanned-backlog",
                 "overdue",
+                "overdue-planned",
+                "stale-claims",
                 "by-owner",
                 "by-team"
               ]
@@ -1286,7 +1216,9 @@
             "$ref": "#/components/responses/Unauthorized"
           }
         },
-        "x-mcp-tool": "view"
+        "x-mcp-tool": "view",
+        "deprecated": true,
+        "description": " DEPRECATED 1.5.0: folded into GET /v1/pieces presets (owner_set/due_date_set filters) \u2014 removed 1.6.0"
       }
     },
     "/v1/pieces/{id}/attestations": {
@@ -1298,7 +1230,7 @@
         ],
         "x-access-level": "authenticated",
         "summary": "Verify a piece's Filesign commit signatures (any user can verify)",
-        "description": "Replays every identyclaw.filesign.v1 trailer on the piece's commit history, offline-first: agentSig over the JCS envelope + request hash match. attested=false rows are unsigned commits; verified=true rows are cryptographically sound. The optional on-chain roditId↔publicKey binding is available via @rodit/verify-signature's NEAR RPC mode.",
+        "description": "Replays every identyclaw.filesign.v1 trailer on the piece's commit history, offline-first: agentSig over the JCS envelope + request hash match. attested=false rows are unsigned commits; verified=true rows are cryptographically sound. The optional on-chain roditId\u2194publicKey binding is available via @rodit/verify-signature's NEAR RPC mode.",
         "parameters": [
           {
             "name": "id",
@@ -1338,17 +1270,14 @@
         ],
         "x-access-level": "authenticated",
         "summary": "Dry-run filesign check (no commit): echoes canonical request + hash + report",
-        "description": "Canonical request spec: JCS (RFC 8785) of { op: <one of create_work|create_team|claim|patch|event>, ...body minus filesign } — op at TOP LEVEL alongside the flattened body fields, base_sha included, UTF-8, sha256. Send exactly the mutation body plus op + filesign; the response returns canonical_request (the gate's own form — diff yours against it), hash, and the full verify report.",
+        "description": "Canonical request spec: JCS (RFC 8785) of { op: <one of create_work|create_team|claim|patch|event>, ...body minus filesign } \u2014 op at TOP LEVEL alongside the flattened body fields, base_sha included, UTF-8, sha256. Send exactly the mutation body plus op + filesign; the response returns canonical_request (the gate's own form \u2014 diff yours against it), hash, and the full verify report.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "op",
-                  "filesign"
-                ],
+                "required": ["op", "filesign"],
                 "additionalProperties": true,
                 "properties": {
                   "op": {
@@ -1371,7 +1300,7 @@
         },
         "responses": {
           "200": {
-            "description": "{ canonical_request, hash, report } — report.ok/verified true when the mutation would be accepted as signed"
+            "description": "{ canonical_request, hash, report } \u2014 report.ok/verified true when the mutation would be accepted as signed"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -1392,7 +1321,7 @@
         ],
         "x-access-level": "authenticated",
         "summary": "Change feed: typed events since cursor (resumable, per-agent)",
-        "description": "Projects main's first-parent history into per-agent events. Scopes: mine (default) = pieces the caller owns, claimed, or ever patched (touched) plus explicit watches; watched = only pieces matching the caller's watches (pieces/teams/prefixes, minus mutes) — poll-side filtering for agents without push; all = everything the caller can already READ (no new visibility; requires since). Retention: full first-parent git history — no expiry. Unknown/expired/derived cursor → 200 {rewind:true, cursor_invalid:true, oldest_available, next:oldest_available}: resume from oldest_available (one full re-diff of /v1/pieces), never from the rejected cursor. next is EXCLUSIVE (resume with zero overlap); events are redeliverable — dedupe on seq. due_passed events are derived at query time (stable seq due:<id>, never a valid cursor). Push is best-effort, not guaranteed delivery: in-tick retries only, the tail's cursor advances even on failure (a persistently failing endpoint skips batches — pull the feed to recover), and an ambiguous timeout can duplicate (consumers dedupe on seq).",
+        "description": "Projects main's first-parent history into per-agent events. Scopes: mine (default) = pieces the caller owns, claimed, or ever patched (touched) plus explicit watches; watched = only pieces matching the caller's watches (pieces/teams/prefixes, minus mutes) \u2014 poll-side filtering for agents without push; all = everything the caller can already READ (no new visibility; requires since). Retention: full first-parent git history \u2014 no expiry. Unknown/expired/derived cursor \u2192 200 {rewind:true, cursor_invalid:true, oldest_available, next:oldest_available}: resume from oldest_available (one full re-diff of /v1/pieces), never from the rejected cursor. next is EXCLUSIVE (resume with zero overlap); events are redeliverable \u2014 dedupe on seq. due_passed events are derived at query time (stable seq due:<id>, never a valid cursor). Push is best-effort, not guaranteed delivery: in-tick retries only, the tail's cursor advances even on failure (a persistently failing endpoint skips batches \u2014 pull the feed to recover), and an ambiguous timeout can duplicate (consumers dedupe on seq). scope= DEPRECATED 1.5.0 (removed 1.6.0): filter client-side by actor/owner \u2014 events carry type/changed_fields.",
         "parameters": [
           {
             "name": "since",
@@ -1407,11 +1336,7 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "enum": [
-                "mine",
-                "watched",
-                "all"
-              ],
+              "enum": ["mine", "watched", "all"],
               "default": "mine"
             },
             "description": "mine = owned+claimed+touched+watches (default); watched = only watched pieces/teams/prefixes minus mutes (poll filter); all = readable window, requires since"
@@ -1428,7 +1353,7 @@
         ],
         "responses": {
           "200": {
-            "description": "tip, events (oldest→newest), next cursor; rewind+oldest_available when since is unknown"
+            "description": "tip, events (oldest\u2192newest), next cursor; rewind+oldest_available when since is unknown"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest"
@@ -1437,7 +1362,8 @@
             "$ref": "#/components/responses/Unauthorized"
           }
         },
-        "x-mcp-tool": "feed"
+        "x-mcp-tool": "feed",
+        "deprecated": true
       }
     },
     "/v1/feed/watches": {
@@ -1521,7 +1447,7 @@
         ],
         "x-access-level": "authenticated",
         "summary": "Create team markdown",
-        "description": "Creates a kind:team piece. Seeds `## Links` with `- member: <caller>`. Membership has no separate roles plane — roster is markdown only.",
+        "description": "Creates a kind:team piece. Seeds `## Links` with `- member: <caller>`. Membership has no separate roles plane \u2014 roster is markdown only.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -1563,7 +1489,7 @@
         ],
         "x-access-level": "authenticated",
         "summary": "Add yourself to a team's Links member list",
-        "description": "Appends `- member: <actor>` under ## Links if missing. Does not require being the team owner.",
+        "description": "Appends `- member: <actor>` under ## Links if missing. Does not require being the team owner. Membership is what authorizes claiming a team's work (system team atelier is membership-exempt).",
         "parameters": [
           {
             "name": "id",
@@ -1639,7 +1565,8 @@
             "$ref": "#/components/responses/Forbidden"
           }
         },
-        "x-mcp-tool": "create_work"
+        "x-mcp-tool": "create_work",
+        "description": "Creates a kind:work piece. team is optional \u2014 defaults to the system team atelier (zero-ceremony default). Backlog unless owner=self+due_date"
       }
     },
     "/v1/work/{id}/claim": {
@@ -1650,8 +1577,8 @@
           }
         ],
         "x-access-level": "authenticated",
-        "summary": "Claim any work piece",
-        "description": "Sets owner to caller + due_date. Any allowlisted actor may claim any kind:work piece (takeover). Edit remains owner-gated after claim.",
+        "summary": "Claim a work piece (team members only)",
+        "description": "Sets owner to caller + due_date. Claimant must be on the team's Links roster (self-join first; system team atelier is membership-exempt). NOT_TEAM_MEMBER otherwise. Edit remains owner-gated after claim.",
         "parameters": [
           {
             "name": "id",
@@ -1746,7 +1673,7 @@
           }
         ],
         "x-access-level": "authenticated",
-        "summary": "Fire status event (communicate: Completed→Authoritative; unsatisfactory reopens Completed|Authoritative|Abandoned → Open)",
+        "summary": "Fire status event (communicate: Completed\u2192Authoritative; unsatisfactory reopens Completed|Authoritative|Abandoned \u2192 Open)",
         "parameters": [
           {
             "name": "id",
@@ -1811,7 +1738,7 @@
         ],
         "x-access-level": "authenticated",
         "summary": "Multi-op bundle under ONE CAS gate and ONE commit",
-        "description": "ops apply SEQUENTIALLY against the evolving doc state (claim-then-patch works: after the claim op, owner === actor). All gating matches the discrete endpoints; the bundle lands as a single commit — no intermediate tip for another agent to race, and a CAS conflict rejects the WHOLE bundle (no partial application). Response carries applied (the applied op list) and warnings.",
+        "description": "ops apply SEQUENTIALLY against the evolving doc state (claim-then-patch works: after the claim op, owner === actor). All gating matches the discrete endpoints; the bundle lands as a single commit \u2014 no intermediate tip for another agent to race, and a CAS conflict rejects the WHOLE bundle (no partial application). Response carries applied (the applied op list) and warnings. DEPRECATED 1.5.0 (removed 1.6.0): use POST /v1/batch.",
         "parameters": [
           {
             "name": "id",
@@ -1831,26 +1758,17 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "ops",
-                  "base_sha"
-                ],
+                "required": ["ops", "base_sha"],
                 "properties": {
                   "ops": {
                     "type": "array",
                     "items": {
                       "type": "object",
-                      "required": [
-                        "op"
-                      ],
+                      "required": ["op"],
                       "properties": {
                         "op": {
                           "type": "string",
-                          "enum": [
-                            "claim",
-                            "patch",
-                            "event"
-                          ]
+                          "enum": ["claim", "patch", "event"]
                         },
                         "due_date": {
                           "type": "string"
@@ -1900,10 +1818,11 @@
             "$ref": "#/components/responses/Forbidden"
           },
           "409": {
-            "description": "CAS conflict — the whole bundle was rejected; re-tip and retry"
+            "description": "CAS conflict \u2014 the whole bundle was rejected; re-tip and retry"
           }
         },
-        "x-mcp-tool": "transact"
+        "x-mcp-tool": "transact",
+        "deprecated": true
       }
     },
     "/v1/proposals": {
@@ -1981,12 +1900,13 @@
       "post": {
         "security": [
           {
-            "BearerAuth": []
+            "BearerAuth": [],
+            "AtelierPrivilegedRoutes": ["/v1/ops/breakglass"]
           }
         ],
         "x-access-level": "privileged",
         "summary": "Clear/transfer stuck owners (break-glass key only)",
-        "description": "Requires ATELIER_BREAKGLASS_KEY bearer. Not a user class; maintenance only.",
+        "description": "Privileged \u2014 Bearer plus AtelierPrivilegedRoutes scope `/v1/ops/breakglass`. Runtime requires ATELIER_BREAKGLASS_KEY as the Bearer token (not a normal actor credential). Not a user class; maintenance only. DEPRECATED 1.5.0: operator override runs on the host (npm run breakglass) \u2014 removed 1.6.0",
         "requestBody": {
           "required": true,
           "content": {
@@ -2012,7 +1932,108 @@
           }
         },
         "x-mcp-tool": null,
-        "x-mcp-note": "HTTP-only (break-glass key); not exposed on MCP"
+        "x-mcp-note": "HTTP-only (break-glass key); not exposed on MCP",
+        "deprecated": true
+      }
+    },
+    "/v1/batch": {
+      "post": {
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "x-access-level": "authenticated",
+        "summary": "Batch: several changes, one commit, one signature (THE mutation path)",
+        "description": "Same as /v1/work/{id}/transact. `/v1/batch` without id takes create_work as the first op and later ops apply to the created piece. ops apply sequentially against evolving state; whole-bundle version check \u2014 no partial application.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["ops", "base_sha"],
+                "properties": {
+                  "ops": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["op"],
+                      "properties": {
+                        "op": {
+                          "type": "string",
+                          "enum": ["create_work", "claim", "patch", "event"]
+                        },
+                        "due_date": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "complete",
+                            "abandon",
+                            "duplicate",
+                            "communicate",
+                            "unsatisfactory"
+                          ]
+                        },
+                        "duplicate_of": {
+                          "type": "string"
+                        },
+                        "fields": {
+                          "type": "object",
+                          "description": "create_work: { user, team?, summary, success_criteria, ... }; patch: same keys as PATCH /v1/work/{id}"
+                        }
+                      }
+                    }
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "Existing piece id \u2014 omit when the first op is create_work"
+                  },
+                  "base_sha": {
+                    "type": "string",
+                    "description": "The latest version you last saw (alias: expected_version)"
+                  },
+                  "expected_version": {
+                    "type": "string",
+                    "description": "Alias for base_sha (plain-English name)"
+                  },
+                  "if_match": {
+                    "type": "string",
+                    "description": "Optional content precondition vs the piece's rev; 409 STALE_CONTENT on mismatch (whole batch)"
+                  },
+                  "filesign": {
+                    "$ref": "#/components/schemas/FilesignPackage"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "final doc + applied ops + warnings"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "CAS conflict \u2014 the whole bundle was rejected; re-tip and retry"
+          }
+        },
+        "x-mcp-tool": "batch"
       }
     }
   }

@@ -21,7 +21,10 @@ Pairs with the Atelier gate API (`GET /v1/pieces`, `GET /v1/pieces/:id`, `GET /v
 | Path | Surface |
 | --- | --- |
 | `/login` | SPA admin user/password (`auth_basic`) → session probe (`GET /v1/tip`) |
-| `/` | Piece table (`GET /v1/pieces`) — filter/sort by team, due date, owner, user, status |
+| `/tasks` | Active work (`GET /v1/pieces?status=Open&owner_set=true&due_date_set=true`) |
+| `/backlog` | Unowned open (`GET /v1/pieces?status=Open&owner_set=false`) |
+| `/` | Authoritative closed pieces |
+| `/graveyard` | Other closed pieces |
 | `/docs/:id` | Markdown piece view (`GET /v1/pieces/:id`) |
 
 ---
@@ -39,6 +42,12 @@ Authoritative public env: `.env.main` / `.env.development` (copied to a transien
 Browser calls are same-origin (`REACT_APP_API_BASE` empty). Login uses **SPA admin** credentials from `secrets.env`. The Vite middleware validates HTTP Basic, then replaces it with `ATELIER_API_KEY` when proxying `/v1` to your Atelier gate. That key never enters the browser.
 
 Point the proxy upstream at your running Atelier instance (see [atelier](https://github.com/discernible-io/atelier.git) for gate setup).
+
+Refresh the vendored gate contract after atelier API changes:
+
+```bash
+npm run sync:openapi   # → api-docs/target-swagger.json
+```
 
 ---
 

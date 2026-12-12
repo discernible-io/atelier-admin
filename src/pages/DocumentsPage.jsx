@@ -233,7 +233,8 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     const idNeedle = filters.id.trim().toLowerCase();
     const summaryNeedle = filters.summary.trim().toLowerCase();
     const dueNeedle = filters.due.trim().toLowerCase();
-    // Graveyard: drop Authoritative when close_reason unset. Directory: always keep peer-cards.
+    // Graveyard: drop Authoritative when close_reason unset.
+    // Directory: always keep peer-cards. Tasks: always drop peer-cards.
     const usePredicate =
       typeof view.predicate === "function" &&
       (view.predicateAlways || !filters[view.sub.key]);

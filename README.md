@@ -21,7 +21,7 @@ Pairs with the Atelier gate API (`GET /v1/pieces`, `GET /v1/pieces/:id`, `GET /v
 | Path | Surface |
 | --- | --- |
 | `/login` | SPA admin user/password (`auth_basic`) → session probe (`GET /v1/tip`) |
-| `/tasks` | Active work (`GET /v1/pieces?status=Open&owner_set=true&due_date_set=true`) |
+| `/tasks` | Active work (`GET /v1/pieces?status=Open&owner_set=true&due_date_set=true&peer_card=false`) |
 | `/backlog` | Unowned open (`GET /v1/pieces?status=Open&owner_set=false`) |
 | `/` | Authoritative closed pieces |
 | `/graveyard` | Other closed pieces |

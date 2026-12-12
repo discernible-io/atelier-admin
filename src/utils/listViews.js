@@ -2,9 +2,10 @@
  * Sidebar list views → GET /v1/pieces presets (atelier list filters).
  * Prefer gate filters over client-side predicates; avoid deprecated /v1/views/*.
  *
- * Atelier active ≈ status=Open&owner_set=true&due_date_set=true
+ * Atelier active ≈ status=Open&owner_set=true&due_date_set=true&peer_card=false
  * Atelier backlog ≈ status=Open&owner_set=false (or owner=)
  * Directory ≈ peer_card=true&status=Open (atelier 1.9.6+)
+ * Tasks never includes Directory peer-cards (mutual exclusion).
  */
 
 import { isPeerCard } from "./peerCard.js";
@@ -60,12 +61,16 @@ export const LIST_VIEWS = {
       key: "event",
       options: ["create", "communicate", "unsatisfactory"],
     },
+    // peer_card=false keeps Directory rows out of Tasks (1.9.6+).
+    // Client predicate guards older gates that ignore peer_card.
     apiParams: {
       status: "Open",
       owner_set: true,
       due_date_set: true,
+      peer_card: false,
     },
-    predicate: null,
+    predicate: (doc) => !isPeerCard(doc),
+    predicateAlways: true,
   },
   backlog: {
     title: "Backlog",

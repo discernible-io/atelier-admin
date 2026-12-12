@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { listPieces } from "../api/pieces";
 import { DocLink } from "../components/DocLink";
@@ -12,6 +12,35 @@ import {
 import { docsRowPresentation } from "../utils/dueDateTone";
 import { beneficiaryOf, ownerLabel } from "../utils/format";
 import { LIST_VIEWS, buildListPiecesParams } from "../utils/listViews";
+
+const SUMMARY_WIDTH_KEY = "atelier-admin.summaryColWidth";
+const DEFAULT_SUMMARY_PX = 352; // ~22rem
+const MIN_SUMMARY_PX = 128;
+const MAX_SUMMARY_PX = 640;
+
+function loadSummaryWidth() {
+  try {
+    const n = Number(localStorage.getItem(SUMMARY_WIDTH_KEY));
+    if (Number.isFinite(n) && n >= MIN_SUMMARY_PX && n <= MAX_SUMMARY_PX) {
+      return Math.round(n);
+    }
+  } catch {
+    /* ignore quota / private mode */
+  }
+  return DEFAULT_SUMMARY_PX;
+}
+
+function saveSummaryWidth(px) {
+  try {
+    localStorage.setItem(SUMMARY_WIDTH_KEY, String(Math.round(px)));
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+function clampSummaryWidth(px) {
+  return Math.min(MAX_SUMMARY_PX, Math.max(MIN_SUMMARY_PX, Math.round(px)));
+}
 
 const COLUMNS = [
   { key: "summary", label: "Summary", filter: "text", filterKey: "summary" },
@@ -191,6 +220,65 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
   const [tip, setTip] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [summaryWidth, setSummaryWidth] = useState(loadSummaryWidth);
+  const [resizingSummary, setResizingSummary] = useState(false);
+  const summaryDragRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      document.body.classList.remove("is-resizing-col");
+    };
+  }, []);
+
+  const endSummaryDrag = useCallback(() => {
+    if (!summaryDragRef.current) return;
+    const { width } = summaryDragRef.current;
+    summaryDragRef.current = null;
+    setResizingSummary(false);
+    saveSummaryWidth(width);
+    document.body.classList.remove("is-resizing-col");
+  }, []);
+
+  const onSummaryResizePointerDown = useCallback(
+    (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      summaryDragRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startWidth: summaryWidth,
+        width: summaryWidth,
+      };
+      setResizingSummary(true);
+      document.body.classList.add("is-resizing-col");
+      event.currentTarget.setPointerCapture(event.pointerId);
+    },
+    [summaryWidth]
+  );
+
+  const onSummaryResizePointerMove = useCallback((event) => {
+    const drag = summaryDragRef.current;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const next = clampSummaryWidth(drag.startWidth + (event.clientX - drag.startX));
+    drag.width = next;
+    setSummaryWidth(next);
+  }, []);
+
+  const onSummaryResizePointerUp = useCallback(
+    (event) => {
+      const drag = summaryDragRef.current;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      endSummaryDrag();
+    },
+    [endSummaryDrag]
+  );
+
+  const onSummaryResizeDoubleClick = useCallback(() => {
+    const next = clampSummaryWidth(DEFAULT_SUMMARY_PX);
+    setSummaryWidth(next);
+    saveSummaryWidth(next);
+  }, []);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -308,11 +396,30 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
       <section className="panel">
         {loading ? <p className="muted">Loading…</p> : null}
         <div className="table-wrap">
-          <table className="docs-table">
+          <table
+            className={`docs-table${resizingSummary ? " is-resizing-summary" : ""}`}
+            style={{ "--summary-col-w": `${summaryWidth}px` }}
+          >
+            <colgroup>
+              {COLUMNS.map((col) => (
+                <col
+                  key={col.key}
+                  className={col.key === "summary" ? "summary-col" : undefined}
+                  style={
+                    col.key === "summary"
+                      ? { width: summaryWidth, maxWidth: summaryWidth }
+                      : undefined
+                  }
+                />
+              ))}
+            </colgroup>
             <thead>
               <tr className="filter-row">
                 {COLUMNS.map((col) => (
-                  <th key={`filter-${col.key}`}>
+                  <th
+                    key={`filter-${col.key}`}
+                    className={col.key === "summary" ? "summary-col-head" : undefined}
+                  >
                     {col.key === "status" ? (
                       <StatusFilter
                         view={view}
@@ -335,7 +442,10 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
               </tr>
               <tr>
                 {COLUMNS.map((col) => (
-                  <th key={col.key}>
+                  <th
+                    key={col.key}
+                    className={col.key === "summary" ? "summary-col-head" : undefined}
+                  >
                     {col.sortable ? (
                       <SortHeader
                         field={col.key}
@@ -347,6 +457,51 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
                     ) : (
                       col.label
                     )}
+                    {col.key === "summary" ? (
+                      <div
+                        className="col-resizer"
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label="Resize Summary column"
+                        aria-valuemin={MIN_SUMMARY_PX}
+                        aria-valuemax={MAX_SUMMARY_PX}
+                        aria-valuenow={summaryWidth}
+                        tabIndex={0}
+                        onPointerDown={onSummaryResizePointerDown}
+                        onPointerMove={onSummaryResizePointerMove}
+                        onPointerUp={onSummaryResizePointerUp}
+                        onPointerCancel={onSummaryResizePointerUp}
+                        onDoubleClick={onSummaryResizeDoubleClick}
+                        onKeyDown={(event) => {
+                          const step = event.shiftKey ? 32 : 16;
+                          if (event.key === "ArrowLeft") {
+                            event.preventDefault();
+                            setSummaryWidth((w) => {
+                              const next = clampSummaryWidth(w - step);
+                              saveSummaryWidth(next);
+                              return next;
+                            });
+                          } else if (event.key === "ArrowRight") {
+                            event.preventDefault();
+                            setSummaryWidth((w) => {
+                              const next = clampSummaryWidth(w + step);
+                              saveSummaryWidth(next);
+                              return next;
+                            });
+                          } else if (event.key === "Home") {
+                            event.preventDefault();
+                            const next = clampSummaryWidth(MIN_SUMMARY_PX);
+                            setSummaryWidth(next);
+                            saveSummaryWidth(next);
+                          } else if (event.key === "End") {
+                            event.preventDefault();
+                            const next = clampSummaryWidth(MAX_SUMMARY_PX);
+                            setSummaryWidth(next);
+                            saveSummaryWidth(next);
+                          }
+                        }}
+                      />
+                    ) : null}
                   </th>
                 ))}
               </tr>

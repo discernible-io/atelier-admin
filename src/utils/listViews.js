@@ -71,7 +71,7 @@ export const LIST_VIEWS = {
 
 /**
  * Merge view presets with UI filters into a GET /v1/pieces query.
- * View `apiParams` win for ownership/status pins; kind/team/user remain UI overlays.
+ * View `apiParams` win for ownership/status pins; kind/team/beneficiary remain UI overlays.
  */
 export function buildListPiecesParams(view, { sort, order, filters = {} } = {}) {
   const params = {
@@ -80,7 +80,7 @@ export function buildListPiecesParams(view, { sort, order, filters = {} } = {}) 
     ...view.apiParams,
   };
 
-  for (const key of ["kind", "team", "user"]) {
+  for (const key of ["kind", "team", "beneficiary"]) {
     if (filters[key]) params[key] = filters[key];
   }
 

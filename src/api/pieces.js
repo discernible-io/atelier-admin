@@ -3,9 +3,10 @@ import { toQuery } from "../utils/piecesQuery";
 
 const SORT_FIELDS = [
   "due_date",
+  "time",
   "team",
   "owner",
-  "user",
+  "beneficiary",
   "status",
   "close_reason",
   "kind",

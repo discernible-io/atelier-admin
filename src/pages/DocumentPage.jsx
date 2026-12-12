@@ -5,7 +5,7 @@ import { DocLink } from "../components/DocLink";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
 import { docsListNeighbors, docsListPath } from "../utils/docsListQuery";
-import { ownerLabel } from "../utils/format";
+import { beneficiaryOf, ownerLabel } from "../utils/format";
 import {
   documentBodyMarkdown,
   documentToMarkdown,
@@ -185,10 +185,11 @@ export function DocumentPage() {
                 }
               />
               <MetaRow
-                label="User"
-                value={!doc.owner && doc.user ? doc.user : ""}
+                label="Beneficiary"
+                value={!doc.owner ? beneficiaryOf(doc) : ""}
               />
               <MetaRow label="Close reason" value={doc.close_reason} />
+              <MetaRow label="Time" value={doc.time} />
               <MetaRow
                 label="Rodit id"
                 value={doc.rodit_id && doc.rodit_id !== doc.owner ? doc.rodit_id : ""}

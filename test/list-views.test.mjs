@@ -78,7 +78,28 @@ describe("vendored atelier OpenAPI", () => {
     );
     assert.ok(swagger.paths["/v1/batch"]);
     assert.ok(swagger.paths["/v1/pieces"]);
-    assert.equal(swagger.info["x-skill"].version, "1.6.2");
+    assert.equal(swagger.info["x-skill"].version, "1.9.1");
+  });
+
+  it("lists with beneficiary (not user) and time filters", () => {
+    const swagger = JSON.parse(
+      readFileSync(path.join(root, "api-docs/target-swagger.json"), "utf8")
+    );
+    const params = swagger.paths["/v1/pieces"].get.parameters;
+    const byName = Object.fromEntries(params.map((p) => [p.name, p]));
+    assert.ok(byName.beneficiary);
+    assert.equal(byName.user, undefined);
+    assert.ok(byName.time);
+    assert.ok(byName.time_set);
+    assert.ok(
+      byName.sort.schema.enum.includes("beneficiary") &&
+        !byName.sort.schema.enum.includes("user")
+    );
+    assert.ok(swagger.components.schemas.Document.properties.beneficiary);
+    assert.equal(
+      swagger.components.schemas.Document.properties.user,
+      undefined
+    );
   });
 
   it("exposes the typed history surface the timeline view is built on", () => {
@@ -91,5 +112,18 @@ describe("vendored atelier OpenAPI", () => {
     assert.ok(schemas.HistoryResponse.properties.next_before);
     const commit = schemas.HistoryCommit.properties;
     assert.ok(commit.sha && commit.actor && commit.type && commit.changed_fields);
+  });
+});
+
+describe("beneficiary field helpers", () => {
+  it("prefers beneficiary over legacy user", async () => {
+    const { beneficiaryOf, ownerLabel } = await load("src/utils/format.js");
+    assert.equal(beneficiaryOf({ beneficiary: "nick" }), "nick");
+    assert.equal(beneficiaryOf({ user: "legacy" }), "legacy");
+    assert.equal(
+      beneficiaryOf({ beneficiary: "nick", user: "legacy" }),
+      "nick"
+    );
+    assert.equal(ownerLabel({ owner: "alice", beneficiary: "nick" }), "alice · nick");
   });
 });

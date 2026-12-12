@@ -10,7 +10,7 @@ import {
   saveDocsListQuery,
 } from "../utils/docsListQuery";
 import { dueDateRowStyle } from "../utils/dueDateTone";
-import { ownerLabel } from "../utils/format";
+import { beneficiaryOf, ownerLabel } from "../utils/format";
 import { LIST_VIEWS, buildListPiecesParams } from "../utils/listViews";
 
 const COLUMNS = [
@@ -30,7 +30,13 @@ const COLUMNS = [
   { key: "owner", label: "Owner", filter: "text", filterKey: "owner", sortable: true },
   { key: "team", label: "Team", filter: "text", filterKey: "team", sortable: true },
   { key: "id", label: "Id", filter: "text", filterKey: "id" },
-  { key: "user", label: "User", filter: "text", filterKey: "user", sortable: true },
+  {
+    key: "beneficiary",
+    label: "Beneficiary",
+    filter: "text",
+    filterKey: "beneficiary",
+    sortable: true,
+  },
   {
     key: "kind",
     label: "Kind",
@@ -40,7 +46,7 @@ const COLUMNS = [
   },
 ];
 
-const API_FILTER_KEYS = ["kind", "owner", "team", "user"];
+const API_FILTER_KEYS = ["kind", "owner", "team", "beneficiary"];
 const SUB_FILTER_KEYS = ["close_reason", "event"];
 const CLIENT_FILTER_KEYS = ["summary", "id", "due"];
 const QUERY_KEYS = [
@@ -218,7 +224,7 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     filters.kind,
     filters.owner,
     filters.team,
-    filters.user,
+    filters.beneficiary,
     filters.close_reason,
     filters.event,
   ]);
@@ -377,7 +383,7 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
                       <code>{doc.id}</code>
                     </DocLink>
                   </td>
-                  <td>{doc.user || "—"}</td>
+                  <td>{beneficiaryOf(doc) || "—"}</td>
                   <td>
                     <span className="badge">{doc.kind}</span>
                   </td>

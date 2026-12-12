@@ -384,22 +384,23 @@ code {
   border: 1px solid var(--line);
 }
 
+/* Opaque fills so status stays readable on due-date row colors. */
 .status-Open {
-  background: rgba(95, 135, 166, 0.12);
-  border-color: rgba(95, 135, 166, 0.3);
-  color: var(--sky-deep);
+  background: #e8f1f6;
+  border-color: #9bb8cc;
+  color: #3d6480;
 }
 
 .status-Closed-ok {
-  background: rgba(47, 107, 79, 0.1);
-  border-color: rgba(47, 107, 79, 0.25);
-  color: var(--ok);
+  background: #e4f0e9;
+  border-color: #8fb89a;
+  color: #2a5a42;
 }
 
 .status-Closed {
-  background: rgba(181, 74, 74, 0.08);
-  border-color: rgba(181, 74, 74, 0.25);
-  color: var(--danger);
+  background: #f5e6e6;
+  border-color: #d0a0a0;
+  color: #8f3a3a;
 }
 
 .login-page,

@@ -92,12 +92,60 @@ textarea {
 }
 
 .admin-sidebar {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
   padding: 1.5rem 1.1rem;
   background: linear-gradient(180deg, #1c2430 0%, #243246 100%);
   color: #f4f7fa;
+  min-width: 0;
+}
+
+.sidebar-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+
+.sidebar-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background: transparent;
+  transition: background 140ms var(--ease);
+}
+
+.sidebar-resizer:hover::after,
+.sidebar-resizer:focus-visible::after,
+.admin-shell.is-resizing .sidebar-resizer::after {
+  background: rgba(197, 216, 230, 0.55);
+}
+
+.sidebar-resizer:focus-visible {
+  outline: none;
+}
+
+.admin-shell.is-resizing,
+body.is-resizing-sidebar {
+  cursor: col-resize;
+  user-select: none;
+}
+
+body.is-resizing-sidebar {
+  cursor: col-resize;
+}
+
+body.is-resizing-sidebar * {
+  cursor: col-resize !important;
 }
 
 .admin-sidebar a {
@@ -597,6 +645,10 @@ code {
     position: sticky;
     top: 0;
     z-index: 10;
+  }
+
+  .sidebar-resizer {
+    display: none;
   }
 
   .admin-nav {

@@ -348,6 +348,10 @@ th {
   border-color: var(--sky-deep);
 }
 
+.docs-table tbody tr.docs-row td {
+  border-bottom-color: rgba(28, 36, 48, 0.08);
+}
+
 .summary-cell {
   max-width: 22rem;
   white-space: nowrap;

@@ -9,6 +9,7 @@ import {
   saveDocsListIds,
   saveDocsListQuery,
 } from "../utils/docsListQuery";
+import { dueDateRowStyle } from "../utils/dueDateTone";
 import { ownerLabel } from "../utils/format";
 import { LIST_VIEWS, buildListPiecesParams } from "../utils/listViews";
 
@@ -342,7 +343,11 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
             </thead>
             <tbody>
               {visibleDocs.map((doc) => (
-                <tr key={doc.id}>
+                <tr
+                  key={doc.id}
+                  className="docs-row"
+                  style={dueDateRowStyle(viewKey, doc.due_date)}
+                >
                   <td className="summary-cell">
                     <Link to={`/docs/${encodeURIComponent(doc.id)}`}>
                       {summaryLine(doc)}

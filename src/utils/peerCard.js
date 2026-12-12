@@ -1,6 +1,6 @@
 /**
- * Atelier peer-card discovery (skill 1.8+): id prefix `{actor}-`
- * where actor is `owner` or `rodit_id`.
+ * Peer-card id shape used when the gate predates `?peer_card=` (atelier < 1.9.6)
+ * or when list rows omit a persisted flag. Prefer the list filter once deployed.
  * @param {object | null | undefined} doc
  * @returns {boolean}
  */

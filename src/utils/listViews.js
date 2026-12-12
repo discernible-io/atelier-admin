@@ -4,7 +4,7 @@
  *
  * Atelier active ≈ status=Open&owner_set=true&due_date_set=true
  * Atelier backlog ≈ status=Open&owner_set=false (or owner=)
- * Directory ≈ Open peer-cards (`{actor}-{word}-{word}` self pieces)
+ * Directory ≈ peer_card=true&status=Open (atelier 1.9.6+)
  */
 
 import { isPeerCard } from "./peerCard.js";
@@ -47,8 +47,8 @@ export const LIST_VIEWS = {
     description: "Open peer-cards for atelier agents",
     empty: "No peer-cards.",
     sub: { key: "status", locked: "Open" },
-    // Gate has no peer_card filter — narrow to Open work, then keep id `{owner|rodit_id}-…`.
-    apiParams: { kind: "work", status: "Open" },
+    // 1.9.6+: gate filter. Client predicate guards older gates that ignore peer_card.
+    apiParams: { peer_card: true, status: "Open" },
     predicate: isPeerCard,
     predicateAlways: true,
   },

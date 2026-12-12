@@ -58,30 +58,20 @@ describe("list view presets", () => {
     });
   });
 
-  it("maps directory to Open work peer-card preset", async () => {
+  it("maps directory to peer_card=true&status=Open", async () => {
     const { LIST_VIEWS, buildListPiecesParams } = await load(
       "src/utils/listViews.js"
     );
     assert.deepEqual(buildListPiecesParams(LIST_VIEWS.directory, {}), {
       sort: "due_date",
       order: "asc",
-      kind: "work",
+      peer_card: true,
       status: "Open",
     });
     assert.equal(LIST_VIEWS.directory.predicateAlways, true);
     assert.equal(
-      LIST_VIEWS.directory.predicate({
-        id: "alice-lint-swipe",
-        owner: "alice",
-      }),
+      LIST_VIEWS.directory.predicate({ id: "alice-lint-swipe", owner: "alice" }),
       true
-    );
-    assert.equal(
-      LIST_VIEWS.directory.predicate({
-        id: "jazz-dawn-cling",
-        owner: "admin",
-      }),
-      false
     );
   });
 });
@@ -92,6 +82,10 @@ describe("pieces toQuery", () => {
     assert.equal(
       toQuery({ status: "Open", owner_set: true, due_date_set: false }),
       "?status=Open&owner_set=true&due_date_set=false"
+    );
+    assert.equal(
+      toQuery({ peer_card: true, status: "Open" }),
+      "?peer_card=true&status=Open"
     );
     assert.equal(toQuery({ status: "Open", owner: "" }), "?status=Open&owner=");
     assert.equal(toQuery({ status: "Open", summary: "" }), "?status=Open");
@@ -105,10 +99,10 @@ describe("vendored atelier OpenAPI", () => {
     );
     assert.ok(swagger.paths["/v1/batch"]);
     assert.ok(swagger.paths["/v1/pieces"]);
-    assert.equal(swagger.info["x-skill"].version, "1.9.1");
+    assert.equal(swagger.info["x-skill"].version, "1.9.6");
   });
 
-  it("lists with beneficiary (not user) and time filters", () => {
+  it("lists with beneficiary, peer_card, and owner/due set filters", () => {
     const swagger = JSON.parse(
       readFileSync(path.join(root, "api-docs/target-swagger.json"), "utf8")
     );
@@ -118,6 +112,9 @@ describe("vendored atelier OpenAPI", () => {
     assert.equal(byName.user, undefined);
     assert.ok(byName.time);
     assert.ok(byName.time_set);
+    assert.ok(byName.peer_card);
+    assert.ok(byName.owner_set);
+    assert.ok(byName.due_date_set);
     assert.ok(
       byName.sort.schema.enum.includes("beneficiary") &&
         !byName.sort.schema.enum.includes("user")

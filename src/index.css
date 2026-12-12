@@ -391,10 +391,23 @@ code {
   color: #3d6480;
 }
 
-.status-Closed-ok {
-  background: #e4f0e9;
+/* Closed reasons: darker → lighter green (Success → Abandoned → Duplicated). */
+.status-Closed-success {
+  background: #c5dfce;
+  border-color: #5a9470;
+  color: #1e4a32;
+}
+
+.status-Closed-abandoned {
+  background: #dceee3;
   border-color: #8fb89a;
   color: #2a5a42;
+}
+
+.status-Closed-duplicated {
+  background: #eef6f1;
+  border-color: #b8d4c4;
+  color: #3d6b52;
 }
 
 .status-Closed {

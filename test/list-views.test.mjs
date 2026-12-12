@@ -57,6 +57,33 @@ describe("list view presets", () => {
       close_reason: "Authoritative",
     });
   });
+
+  it("maps directory to Open work peer-card preset", async () => {
+    const { LIST_VIEWS, buildListPiecesParams } = await load(
+      "src/utils/listViews.js"
+    );
+    assert.deepEqual(buildListPiecesParams(LIST_VIEWS.directory, {}), {
+      sort: "due_date",
+      order: "asc",
+      kind: "work",
+      status: "Open",
+    });
+    assert.equal(LIST_VIEWS.directory.predicateAlways, true);
+    assert.equal(
+      LIST_VIEWS.directory.predicate({
+        id: "alice-lint-swipe",
+        owner: "alice",
+      }),
+      true
+    );
+    assert.equal(
+      LIST_VIEWS.directory.predicate({
+        id: "jazz-dawn-cling",
+        owner: "admin",
+      }),
+      false
+    );
+  });
 });
 
 describe("pieces toQuery", () => {

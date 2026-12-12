@@ -17,6 +17,7 @@ export default function App() {
             <Route element={<AdminShell />}>
               <Route index element={<DocumentsPage />} />
               <Route path="graveyard" element={<DocumentsPage view="graveyard" />} />
+              <Route path="directory" element={<DocumentsPage view="directory" />} />
               <Route path="tasks" element={<DocumentsPage view="tasks" />} />
               <Route path="backlog" element={<DocumentsPage view="backlog" />} />
               <Route path="docs/:id" element={<DocumentPage />} />

@@ -233,9 +233,10 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     const idNeedle = filters.id.trim().toLowerCase();
     const summaryNeedle = filters.summary.trim().toLowerCase();
     const dueNeedle = filters.due.trim().toLowerCase();
-    // Graveyard: drop Authoritative client-side when close_reason is unset (exact-match only on gate).
+    // Graveyard: drop Authoritative when close_reason unset. Directory: always keep peer-cards.
     const usePredicate =
-      typeof view.predicate === "function" && !filters[view.sub.key];
+      typeof view.predicate === "function" &&
+      (view.predicateAlways || !filters[view.sub.key]);
     return pieces.filter((doc) => {
       if (usePredicate && !view.predicate(doc)) return false;
       if (idNeedle && !String(doc.id || "").toLowerCase().includes(idNeedle)) {

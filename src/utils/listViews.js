@@ -4,7 +4,10 @@
  *
  * Atelier active ≈ status=Open&owner_set=true&due_date_set=true
  * Atelier backlog ≈ status=Open&owner_set=false (or owner=)
+ * Directory ≈ Open peer-cards (`{actor}-{word}-{word}` self pieces)
  */
+
+import { isPeerCard } from "./peerCard.js";
 
 /**
  * @typedef {object} ListView
@@ -14,6 +17,7 @@
  * @property {{ key: string, locked?: string, options?: string[] }} sub
  * @property {Record<string, string | boolean>} apiParams fixed query sent to the gate
  * @property {((doc: object) => boolean) | null} [predicate] client fallback only when the gate cannot express the view
+ * @property {boolean} [predicateAlways] when true, always apply predicate (ignore sub-filter short-circuit)
  */
 
 /** @type {Record<string, ListView>} */
@@ -37,6 +41,16 @@ export const LIST_VIEWS = {
     // Gate close_reason is exact-match only; when no sub-filter, drop Authoritative client-side.
     apiParams: { status: "Closed" },
     predicate: (doc) => doc.close_reason !== "Authoritative",
+  },
+  directory: {
+    title: "Directory",
+    description: "Open peer-cards for atelier agents",
+    empty: "No peer-cards.",
+    sub: { key: "status", locked: "Open" },
+    // Gate has no peer_card filter — narrow to Open work, then keep id `{owner|rodit_id}-…`.
+    apiParams: { kind: "work", status: "Open" },
+    predicate: isPeerCard,
+    predicateAlways: true,
   },
   tasks: {
     title: "Tasks",

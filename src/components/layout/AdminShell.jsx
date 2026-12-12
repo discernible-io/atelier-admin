@@ -30,6 +30,9 @@ export function AdminShell() {
           <NavLink to="/graveyard" className={navClass}>
             Graveyard
           </NavLink>
+          <NavLink to="/directory" className={navClass}>
+            Directory
+          </NavLink>
         </nav>
         <div className="sidebar-footer">
           <p className="user-email">

@@ -352,6 +352,38 @@ th {
   border-bottom-color: rgba(28, 36, 48, 0.08);
 }
 
+/* Kind tones override due-date pastels (team / workflow). */
+.docs-table tbody tr.docs-row--team td {
+  background: #6b4423;
+  color: #f5ebe0;
+  border-bottom-color: rgba(245, 235, 224, 0.18);
+}
+
+.docs-table tbody tr.docs-row--workflow td {
+  background: #0d0d0d;
+  color: #e8e8e8;
+  border-bottom-color: rgba(232, 232, 232, 0.14);
+}
+
+.docs-table tbody tr.docs-row--team .summary-cell a:hover,
+.docs-table tbody tr.docs-row--team .doc-link:hover,
+.docs-table tbody tr.docs-row--workflow .summary-cell a:hover,
+.docs-table tbody tr.docs-row--workflow .doc-link:hover {
+  color: #c5d8e6;
+}
+
+.docs-table tbody tr.docs-row--team .badge,
+.docs-table tbody tr.docs-row--workflow .badge {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: inherit;
+}
+
+.docs-table tbody tr.docs-row--team .muted,
+.docs-table tbody tr.docs-row--workflow .muted {
+  color: rgba(255, 255, 255, 0.7);
+}
+
 .summary-cell {
   max-width: 22rem;
   white-space: nowrap;

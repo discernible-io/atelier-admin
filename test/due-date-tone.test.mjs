@@ -56,4 +56,28 @@ describe("dueDateTone", () => {
     assert.notEqual(near, far);
     assert.ok(dueDateRowStyle("documents", "2026-03-12", today).backgroundColor);
   });
+
+  it("gives team/workflow fixed row classes that override due tones", async () => {
+    const { kindRowClass, docsRowPresentation } = await load(
+      "src/utils/dueDateTone.js"
+    );
+
+    assert.equal(kindRowClass("team"), "docs-row--team");
+    assert.equal(kindRowClass("workflow"), "docs-row--workflow");
+    assert.equal(kindRowClass("work"), "");
+
+    const team = docsRowPresentation("tasks", {
+      kind: "team",
+      due_date: "2026-03-01",
+    }, today);
+    assert.equal(team.className, "docs-row docs-row--team");
+    assert.deepEqual(team.style, {});
+
+    const work = docsRowPresentation("tasks", {
+      kind: "work",
+      due_date: "2026-03-01",
+    }, today);
+    assert.equal(work.className, "docs-row");
+    assert.ok(work.style.backgroundColor);
+  });
 });

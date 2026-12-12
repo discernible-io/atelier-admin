@@ -9,7 +9,7 @@ import {
   saveDocsListIds,
   saveDocsListQuery,
 } from "../utils/docsListQuery";
-import { dueDateRowStyle } from "../utils/dueDateTone";
+import { docsRowPresentation } from "../utils/dueDateTone";
 import { beneficiaryOf, ownerLabel } from "../utils/format";
 import { LIST_VIEWS, buildListPiecesParams } from "../utils/listViews";
 
@@ -350,11 +350,13 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
               </tr>
             </thead>
             <tbody>
-              {visibleDocs.map((doc) => (
+              {visibleDocs.map((doc) => {
+                const row = docsRowPresentation(viewKey, doc);
+                return (
                 <tr
                   key={doc.id}
-                  className="docs-row"
-                  style={dueDateRowStyle(viewKey, doc.due_date)}
+                  className={row.className}
+                  style={row.style}
                 >
                   <td className="summary-cell">
                     <Link to={`/docs/${encodeURIComponent(doc.id)}`}>
@@ -388,7 +390,8 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
                     <span className="badge">{doc.kind}</span>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {!loading && visibleDocs.length === 0 ? (
                 <tr>
                   <td colSpan={COLUMNS.length} className="muted">

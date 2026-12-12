@@ -98,6 +98,7 @@ export function documentsDueBackground(days) {
 
 /**
  * Row background for a list view key. Backlog and Graveyard stay unset (white).
+ * Team / workflow kinds use CSS classes instead (see `kindRowClass`).
  * @param {string} viewKey
  * @param {unknown} dueDate
  * @param {Date} [today]
@@ -109,4 +110,33 @@ export function dueDateRowStyle(viewKey, dueDate, today = new Date()) {
   if (viewKey === "tasks") backgroundColor = tasksDueBackground(days);
   else if (viewKey === "documents") backgroundColor = documentsDueBackground(days);
   return backgroundColor ? { backgroundColor } : {};
+}
+
+/**
+ * Fixed row tone for non-work kinds (overrides due-date coloring).
+ * @param {unknown} kind
+ * @returns {string} extra class name, or ""
+ */
+export function kindRowClass(kind) {
+  if (kind === "team") return "docs-row--team";
+  if (kind === "workflow") return "docs-row--workflow";
+  return "";
+}
+
+/**
+ * List row class + style. Kind tones win over due-date pastels.
+ * @param {string} viewKey
+ * @param {{ kind?: unknown, due_date?: unknown }} doc
+ * @param {Date} [today]
+ * @returns {{ className: string, style: { backgroundColor?: string } }}
+ */
+export function docsRowPresentation(viewKey, doc, today = new Date()) {
+  const kindClass = kindRowClass(doc?.kind);
+  if (kindClass) {
+    return { className: `docs-row ${kindClass}`, style: {} };
+  }
+  return {
+    className: "docs-row",
+    style: dueDateRowStyle(viewKey, doc?.due_date, today),
+  };
 }

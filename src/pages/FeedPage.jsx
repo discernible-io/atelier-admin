@@ -2,12 +2,10 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getFeed, getFeedHealth, getWorkflowDrift } from "../api/gate";
 import { DocLink } from "../components/DocLink";
+import { SignatureChip } from "../components/SignatureStatus";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
-
-function shortSha(sha) {
-  return String(sha || "").slice(0, 8);
-}
+import { feedAttestedStatus, shortSha } from "../utils/signature";
 
 function atLabel(at) {
   const date = new Date(at);
@@ -106,6 +104,13 @@ export function FeedPage() {
             <li key={`${event.seq}-${event.piece}`}>
               <div className="feed-row">
                 <span className="badge">{event.type || "event"}</span>
+                <SignatureChip
+                  status={feedAttestedStatus(event, {
+                    surface: "feed",
+                    id: event.piece,
+                    sha: event.tip || event.seq,
+                  })}
+                />
                 <DocLink id={event.piece}>{event.piece}</DocLink>
                 <span className="muted">{event.by || "—"}</span>
                 <span className="muted">{atLabel(event.at)}</span>

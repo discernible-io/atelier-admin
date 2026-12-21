@@ -828,6 +828,129 @@ code {
   border: 1px solid rgba(95, 135, 166, 0.3);
 }
 
+.sig-header {
+  margin-top: 0.55rem;
+}
+
+.sig-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.sig-chip-btn {
+  cursor: pointer;
+  font: inherit;
+}
+
+.sig-signed {
+  background: rgba(47, 107, 79, 0.12);
+  border-color: rgba(47, 107, 79, 0.3);
+  color: var(--ok);
+}
+
+.sig-failed {
+  background: rgba(181, 74, 74, 0.1);
+  border-color: rgba(181, 74, 74, 0.3);
+  color: var(--danger);
+}
+
+.sig-unsigned {
+  background: var(--mist);
+  border-color: var(--line);
+  color: var(--ink-soft);
+}
+
+.sig-who {
+  font-weight: 600;
+}
+
+.sig-last-signed,
+.sig-helper {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+}
+
+.sig-detail {
+  margin-top: 0.65rem;
+}
+
+.sig-detail p {
+  margin: 0 0 0.5rem;
+}
+
+.sig-claim {
+  margin: 0.5rem 0;
+  padding: 0.45rem 0.7rem;
+  border-left: 3px solid var(--sky-deep);
+  background: var(--panel);
+}
+
+.sig-claim p {
+  margin: 0.2rem 0 0;
+}
+
+.sig-reasons {
+  margin: 0 0 0.5rem;
+  padding-left: 1.1rem;
+}
+
+.history-commit-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+}
+
+.history-commit-head h3 {
+  margin: 0;
+}
+
+.history-sig-filter {
+  min-width: 9rem;
+}
+
+.history-commit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.history-commit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: inherit;
+  cursor: pointer;
+}
+
+.history-commit-row.is-selected {
+  border-color: var(--sky-deep);
+  background: rgba(95, 135, 166, 0.12);
+}
+
+.history-commit-row .history-sha {
+  margin-left: auto;
+}
+
+.sig-panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .event-timeline,
 .roster-list,
 .feed-list {

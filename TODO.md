@@ -4,4 +4,4 @@
 - [ ] Document mutations (claim / patch / events via `POST /v1/batch` + `base_sha` / `if_match`) from the admin UI — after identity
 - [x] List views use gate presets (`owner_set` / `due_date_set` / `close_reason`) instead of deprecated `GET /v1/views/*`
 - [x] Piece history / feed / watches / workflow drift read surfaces
-- [ ] Attestations / digital-signature visualization (deferred)
+- [x] Attestations / digital-signature visualization

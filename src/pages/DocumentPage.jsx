@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getPiece } from "../api/pieces";
 import { DocLink } from "../components/DocLink";
+import { SignatureHeader } from "../components/SignatureStatus";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
+import { shortSha } from "../utils/signature";
 import {
   docsListNeighbors,
   docsListPath,
@@ -36,16 +38,14 @@ function pathForDisplay(doc) {
   return path;
 }
 
-function shortSha(sha) {
-  return String(sha || "").slice(0, 8);
-}
-
 export function DocumentPage() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const at = searchParams.get("at") || "";
   const navigate = useNavigate();
   const [doc, setDoc] = useState(null);
+  const [signature, setSignature] = useState(null);
+  const [lastSigned, setLastSigned] = useState(null);
   const [warnings, setWarnings] = useState([]);
   const [tip, setTip] = useState("");
   const [error, setError] = useState("");
@@ -65,6 +65,10 @@ export function DocumentPage() {
         const data = await getPiece(id, at ? { at } : {});
         if (!cancelled) {
           setDoc(data?.piece || null);
+          setSignature(data?.signature || null);
+          setLastSigned(
+            data?.signature?.last_signed || data?.last_signed || null
+          );
           setWarnings(Array.isArray(data?.warnings) ? data.warnings : []);
           setTip(data?.tip || "");
         }
@@ -72,6 +76,8 @@ export function DocumentPage() {
         logError("Document load failed", { message: err.message, id });
         if (!cancelled) {
           setDoc(null);
+          setSignature(null);
+          setLastSigned(null);
           setError(formatApiError(err));
         }
       } finally {
@@ -131,6 +137,17 @@ export function DocumentPage() {
             {doc?.rev ? ` · rev ${shortSha(doc.rev)}` : ""}
             {tip ? ` · tip ${tip.slice(0, 8)}` : ""}
           </p>
+          {doc ? (
+            <SignatureHeader
+              record={signature}
+              lastSigned={
+                signature && signature.attested === true ? null : lastSigned
+              }
+              pieceId={id}
+              viewedSha={at || doc.rev || signature?.rev}
+              context={{ surface: "piece", id }}
+            />
+          ) : null}
         </div>
         <div className="btn-row">
           <Link

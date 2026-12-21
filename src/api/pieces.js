@@ -75,4 +75,14 @@ export async function getPieceDiff(id, from, to) {
   );
 }
 
+/** Filesign verification trail (GET /v1/pieces/:id/attestations). */
+export async function getPieceAttestations(id, { limit = 50, before } = {}) {
+  if (!api.enabled) throw new Error("API not configured");
+  const params = { limit: Math.min(Number(limit) || 50, 200) };
+  if (before) params.before = before;
+  return api.get(
+    `/v1/pieces/${encodeURIComponent(id)}/attestations${toQuery(params)}`
+  );
+}
+
 export { SORT_FIELDS, toQuery };

@@ -1,6 +1,8 @@
 const LEVELS = { error: 0, warn: 1, info: 2, debug: 3, trace: 4 };
 
-const configured = String(import.meta.env.REACT_APP_LOG_LEVEL || "info").toLowerCase();
+const configured = String(
+  (import.meta.env && import.meta.env.REACT_APP_LOG_LEVEL) || "info"
+).toLowerCase();
 const threshold = LEVELS[configured] ?? LEVELS.info;
 
 function emit(level, message, context) {

@@ -151,7 +151,7 @@ describe("vendored atelier OpenAPI", () => {
     );
     assert.ok(swagger.paths["/v1/batch"]);
     assert.ok(swagger.paths["/v1/pieces"]);
-    assert.equal(swagger.info["x-skill"].version, "4.0.10");
+    assert.equal(swagger.info["x-skill"].version, "4.0.12");
   });
 
   it("lists with beneficiary, peer_card, q, and owner/due set filters", () => {
@@ -194,8 +194,22 @@ describe("vendored atelier OpenAPI", () => {
     assert.ok(swagger.paths["/v1/workflow/drift"]);
     assert.ok(swagger.paths["/v1/skill/changelog"]);
     assert.ok(schemas.HistoryResponse.properties.next_before);
-    const commit = schemas.HistoryCommit.properties;
-    assert.ok(commit.sha && commit.actor && commit.type && commit.changed_fields);
+    const commit = schemas.HistoryCommit;
+    assert.ok(commit.required.includes("attested"));
+    assert.ok(
+      commit.properties.sha &&
+        commit.properties.actor &&
+        commit.properties.type &&
+        commit.properties.changed_fields &&
+        commit.properties.attested
+    );
+    assert.ok(commit.properties.who);
+    assert.ok(commit.properties.claimType);
+    assert.ok(commit.properties.claimStatement);
+    assert.ok(commit.properties.verified);
+    assert.ok(commit.properties.reasons);
+    assert.ok(swagger.paths["/v1/pieces/{id}/attestations"]);
+    assert.ok(schemas.FeedEvent.required.includes("attested"));
   });
 });
 

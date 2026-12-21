@@ -4,17 +4,23 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { getPieceDiff, getPieceHistory } from "../api/pieces";
+import {
+  getPieceAttestations,
+  getPieceDiff,
+  getPieceHistory,
+} from "../api/pieces";
+import { SignatureChip, SignaturePanel } from "../components/SignatureStatus";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
 import { diffStats, extractDiffText, parseUnifiedDiff } from "../utils/diff";
 import { docsListPath, docsListTitle } from "../utils/docsListQuery";
+import {
+  joinHistoryAttestation,
+  shortSha,
+  signatureStatus,
+} from "../utils/signature";
 
 const PAGE_LIMIT = 50;
-
-function shortSha(sha) {
-  return String(sha || "").slice(0, 7);
-}
 
 function atLabel(at) {
   const date = new Date(at);
@@ -38,10 +44,10 @@ function typeBadgeClass(type) {
 
 function rowLabel(row) {
   if (!row) return "—";
-  return `${shortSha(row.sha)} · ${typeLabel(row.type)} · ${atLabel(row.at)}`;
+  return `${shortSha(row.sha, 7)} · ${typeLabel(row.type)} · ${atLabel(row.at)}`;
 }
 
-function PairSummaryRow({ side, row }) {
+function PairSummaryRow({ side, row, status }) {
   if (!row) {
     return (
       <div className="history-summary-row">
@@ -59,6 +65,7 @@ function PairSummaryRow({ side, row }) {
       <span className={`badge ${typeBadgeClass(row.type)}`}>
         {typeLabel(row.type)}
       </span>
+      {status ? <SignatureChip status={status} /> : null}
       <span className="history-actor">{row.actor || "—"}</span>
       <span className="muted">{atLabel(row.at)}</span>
       {row.close_reason ? (
@@ -71,7 +78,7 @@ function PairSummaryRow({ side, row }) {
           ))}
         </span>
       ) : null}
-      <code className="history-sha">{shortSha(row.sha)}</code>
+      <code className="history-sha">{shortSha(row.sha, 7)}</code>
     </div>
   );
 }
@@ -81,6 +88,7 @@ export function DocumentHistoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [rows, setRows] = useState([]);
+  const [attestations, setAttestations] = useState([]);
   const [events, setEvents] = useState([]);
   const [nextBefore, setNextBefore] = useState("");
   const [piecePath, setPiecePath] = useState("");
@@ -88,10 +96,31 @@ export function DocumentHistoryPage() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  const [sigFilter, setSigFilter] = useState("all");
 
   const [hunks, setHunks] = useState(null);
   const [loadingDiff, setLoadingDiff] = useState(false);
   const [diffError, setDiffError] = useState("");
+
+  const attestationBySeq = useMemo(() => {
+    const map = new Map();
+    for (const row of attestations) {
+      if (row?.seq) map.set(row.seq, row);
+    }
+    return map;
+  }, [attestations]);
+
+  function recordFor(commit) {
+    return joinHistoryAttestation(commit, attestationBySeq.get(commit?.sha));
+  }
+
+  function statusFor(commit) {
+    return signatureStatus(recordFor(commit), {
+      surface: "history",
+      id,
+      sha: commit?.sha,
+    });
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -99,13 +128,22 @@ export function DocumentHistoryPage() {
       setLoading(true);
       setError("");
       try {
-        const data = await getPieceHistory(id, { limit: PAGE_LIMIT });
+        const [data, trail] = await Promise.all([
+          getPieceHistory(id, { limit: PAGE_LIMIT }),
+          getPieceAttestations(id, { limit: PAGE_LIMIT }).catch((err) => {
+            logError("Attestations load failed", { message: err.message, id });
+            return null;
+          }),
+        ]);
         if (cancelled) return;
         setRows(Array.isArray(data?.commits) ? data.commits : []);
         setEvents(Array.isArray(data?.events) ? data.events : []);
         setNextBefore(data?.next_before || "");
         setPiecePath(data?.path || "");
         setTip(data?.tip || "");
+        setAttestations(
+          Array.isArray(trail?.attestations) ? trail.attestations : []
+        );
       } catch (err) {
         logError("History load failed", { message: err.message, id });
         if (!cancelled) setError(formatApiError(err));
@@ -122,14 +160,28 @@ export function DocumentHistoryPage() {
     if (!nextBefore || loadingMore) return;
     setLoadingMore(true);
     try {
-      const data = await getPieceHistory(id, {
-        limit: PAGE_LIMIT,
-        before: nextBefore,
-      });
+      const [data, trail] = await Promise.all([
+        getPieceHistory(id, {
+          limit: PAGE_LIMIT,
+          before: nextBefore,
+        }),
+        getPieceAttestations(id, {
+          limit: PAGE_LIMIT,
+          before: nextBefore,
+        }).catch((err) => {
+          logError("Attestations page load failed", { message: err.message, id });
+          return null;
+        }),
+      ]);
       const commits = Array.isArray(data?.commits) ? data.commits : [];
       setRows((prev) => {
         const seen = new Set(prev.map((row) => row.sha));
         return [...prev, ...commits.filter((row) => !seen.has(row.sha))];
+      });
+      const more = Array.isArray(trail?.attestations) ? trail.attestations : [];
+      setAttestations((prev) => {
+        const seen = new Set(prev.map((row) => row.seq));
+        return [...prev, ...more.filter((row) => !seen.has(row.seq))];
       });
       setNextBefore(data?.next_before || "");
     } catch (err) {
@@ -151,6 +203,15 @@ export function DocumentHistoryPage() {
     () => rows.find((row) => row.sha === to) || null,
     [rows, to]
   );
+  const toRecord = toRow ? recordFor(toRow) : null;
+  const toStatus = toRow ? statusFor(toRow) : null;
+
+  const visibleRows = useMemo(() => {
+    if (sigFilter === "all") return rows;
+    return rows.filter((row) => statusFor(row) === sigFilter);
+    // statusFor closes over attestations + id; rows/sigFilter drive the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, attestations, sigFilter, id]);
 
   // Default pair once the first page arrives: newest revision vs its parent.
   useEffect(() => {
@@ -264,7 +325,7 @@ export function DocumentHistoryPage() {
           </p>
           <h2>History</h2>
           <p className="muted">
-            Timeline and diff
+            Timeline, signatures, and diff
             {piecePath ? ` · ${piecePath}` : ""}
             {tip ? ` · tip ${tip.slice(0, 8)}` : ""}.
           </p>
@@ -375,17 +436,77 @@ export function DocumentHistoryPage() {
             </div>
 
             <div className="history-summary">
-              <PairSummaryRow side="After" row={toRow} />
-              <PairSummaryRow side="Before" row={fromRow} />
+              <PairSummaryRow
+                side="After"
+                row={toRow}
+                status={toStatus}
+              />
+              <PairSummaryRow
+                side="Before"
+                row={fromRow}
+                status={fromRow ? statusFor(fromRow) : null}
+              />
             </div>
           </section>
+
+          <section className="panel">
+            <div className="history-commit-head">
+              <h3>Commits</h3>
+              <label className="history-sig-filter">
+                Signature
+                <select
+                  value={sigFilter}
+                  onChange={(e) => setSigFilter(e.target.value)}
+                >
+                  <option value="all">All</option>
+                  <option value="signed">Signed</option>
+                  <option value="failed">Failed</option>
+                </select>
+              </label>
+            </div>
+            <ol className="history-commit-list">
+              {visibleRows.map((row) => {
+                const selected = row.sha === to;
+                const status = statusFor(row);
+                return (
+                  <li key={row.sha}>
+                    <button
+                      type="button"
+                      className={`history-commit-row${selected ? " is-selected" : ""}`}
+                      onClick={() => stepTo(row)}
+                    >
+                      <span className={`badge ${typeBadgeClass(row.type)}`}>
+                        {typeLabel(row.type)}
+                      </span>
+                      <SignatureChip status={status} />
+                      <span className="history-actor">{row.actor || "—"}</span>
+                      <span className="muted">{atLabel(row.at)}</span>
+                      <code className="history-sha">{shortSha(row.sha, 7)}</code>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+            {!visibleRows.length ? (
+              <p className="muted">No commits match this signature filter.</p>
+            ) : null}
+          </section>
+
+          {toRow ? (
+            <SignaturePanel
+              record={toRecord}
+              sha={toRow.sha}
+              context={{ surface: "history", id, sha: toRow.sha }}
+              title="After revision"
+            />
+          ) : null}
 
           <section className="panel diff-panel">
             <h3>
               {fromRow && toRow
-                ? `${fromRow.actor || shortSha(from)} (${shortSha(from)}) → ${
-                    toRow.actor || shortSha(to)
-                  } (${shortSha(to)})`
+                ? `${fromRow.actor || shortSha(from, 7)} (${shortSha(from, 7)}) → ${
+                    toRow.actor || shortSha(to, 7)
+                  } (${shortSha(to, 7)})`
                 : "Diff"}
               {stats ? (
                 <span className="muted">

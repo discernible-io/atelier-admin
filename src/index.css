@@ -796,10 +796,66 @@ code {
 
 .history-type-patch,
 .history-type-claim,
+.history-type-handover,
 .history-type-event {
   background: rgba(95, 135, 166, 0.12);
   border-color: rgba(95, 135, 166, 0.3);
   color: var(--sky-deep);
+}
+
+.list-toolbar label {
+  min-width: 9rem;
+}
+
+.row-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.3rem;
+}
+
+.badge-warn {
+  background: rgba(181, 74, 74, 0.1);
+  border-color: rgba(181, 74, 74, 0.3);
+  color: var(--danger);
+}
+
+.history-banner {
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius);
+  background: rgba(95, 135, 166, 0.12);
+  border: 1px solid rgba(95, 135, 166, 0.3);
+}
+
+.event-timeline,
+.roster-list,
+.feed-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.event-timeline li,
+.feed-list li {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.feed-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.feed-summary {
+  margin: 0;
+}
+
+.ops-strip p {
+  margin: 0.25rem 0;
 }
 
 /* Unified diff — deletions in red, additions in bold */

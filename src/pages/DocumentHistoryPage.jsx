@@ -8,7 +8,7 @@ import { getPieceDiff, getPieceHistory } from "../api/pieces";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
 import { diffStats, extractDiffText, parseUnifiedDiff } from "../utils/diff";
-import { docsListPath } from "../utils/docsListQuery";
+import { docsListPath, docsListTitle } from "../utils/docsListQuery";
 
 const PAGE_LIMIT = 50;
 
@@ -81,6 +81,7 @@ export function DocumentHistoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [rows, setRows] = useState([]);
+  const [events, setEvents] = useState([]);
   const [nextBefore, setNextBefore] = useState("");
   const [piecePath, setPiecePath] = useState("");
   const [tip, setTip] = useState("");
@@ -101,6 +102,7 @@ export function DocumentHistoryPage() {
         const data = await getPieceHistory(id, { limit: PAGE_LIMIT });
         if (cancelled) return;
         setRows(Array.isArray(data?.commits) ? data.commits : []);
+        setEvents(Array.isArray(data?.events) ? data.events : []);
         setNextBefore(data?.next_before || "");
         setPiecePath(data?.path || "");
         setTip(data?.tip || "");
@@ -250,7 +252,7 @@ export function DocumentHistoryPage() {
       <header className="page-header doc-header">
         <div>
           <p className="crumb">
-            <Link to={docsListPath()}>Documents</Link>
+            <Link to={docsListPath()}>{docsListTitle()}</Link>
             <span className="muted"> / </span>
             <Link to={`/docs/${encodeURIComponent(id)}`}>{id}</Link>
             {toIndex >= 0 ? (
@@ -290,6 +292,14 @@ export function DocumentHistoryPage() {
           >
             Newer →
           </Link>
+          {to ? (
+            <Link
+              className="btn btn-ghost"
+              to={`/docs/${encodeURIComponent(id)}?at=${encodeURIComponent(to)}`}
+            >
+              Open revision
+            </Link>
+          ) : null}
           <Link
             className="btn btn-ghost"
             to={`/docs/${encodeURIComponent(id)}`}
@@ -301,6 +311,24 @@ export function DocumentHistoryPage() {
 
       {error ? <p className="form-error">{error}</p> : null}
       {loading ? <p className="muted">Loading…</p> : null}
+
+      {!loading && events.length ? (
+        <section className="panel">
+          <h3>Frontmatter events</h3>
+          <p className="muted">
+            Tip events tail — paging older commits does not page this list.
+          </p>
+          <ol className="event-timeline">
+            {events.map((event, index) => (
+              <li key={`${event?.type || "event"}-${event?.at || index}`}>
+                <span className="badge">{event?.type || "event"}</span>
+                <span>{event?.by || event?.actor || "—"}</span>
+                <span className="muted">{event?.at || ""}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
 
       {!loading && rows.length ? (
         <>

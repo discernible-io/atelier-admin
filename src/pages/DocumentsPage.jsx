@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { listPieces } from "../api/pieces";
+import { listPiecesForView, listScopeTags } from "../api/pieces";
 import { DocLink } from "../components/DocLink";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
 import {
   loadDocsListQuery,
-  saveDocsListIds,
+  saveDocsListContext,
   saveDocsListQuery,
 } from "../utils/docsListQuery";
 import { docsRowPresentation } from "../utils/dueDateTone";
 import { beneficiaryOf, ownerLabel } from "../utils/format";
-import { LIST_VIEWS, buildListPiecesParams } from "../utils/listViews";
+import {
+  LIST_VIEWS,
+  buildListPiecesParams,
+  listRowWarnings,
+} from "../utils/listViews";
+import { todayIsoDate } from "../utils/today";
 
 const SUMMARY_WIDTH_KEY = "atelier-admin.summaryColWidth";
 const DEFAULT_SUMMARY_PX = 352; // ~22rem
 const MIN_SUMMARY_PX = 128;
 const MAX_SUMMARY_PX = 640;
+const SEARCH_DEBOUNCE_MS = 250;
 
 function loadSummaryWidth() {
   try {
@@ -43,7 +49,7 @@ function clampSummaryWidth(px) {
 }
 
 const COLUMNS = [
-  { key: "summary", label: "Summary", filter: "text", filterKey: "summary" },
+  { key: "summary", label: "Summary", filter: "text", filterKey: "q" },
   {
     key: "status",
     label: "Status",
@@ -52,8 +58,6 @@ const COLUMNS = [
   {
     key: "due_date",
     label: "Due Date",
-    filter: "text",
-    filterKey: "due",
     sortable: true,
   },
   { key: "owner", label: "Owner", filter: "text", filterKey: "owner", sortable: true },
@@ -66,6 +70,7 @@ const COLUMNS = [
     filterKey: "beneficiary",
     sortable: true,
   },
+  { key: "scope", label: "Scope", filter: "select", filterKey: "scope" },
   {
     key: "kind",
     label: "Kind",
@@ -75,9 +80,18 @@ const COLUMNS = [
   },
 ];
 
-const API_FILTER_KEYS = ["kind", "owner", "team", "beneficiary"];
-const SUB_FILTER_KEYS = ["close_reason", "event"];
-const CLIENT_FILTER_KEYS = ["summary", "id", "due"];
+const API_FILTER_KEYS = [
+  "kind",
+  "owner",
+  "team",
+  "beneficiary",
+  "q",
+  "scope",
+  "due_before",
+  "due_after",
+];
+const SUB_FILTER_KEYS = ["close_reason", "event", "status"];
+const CLIENT_FILTER_KEYS = ["id"];
 const QUERY_KEYS = [
   "sort",
   "order",
@@ -88,7 +102,6 @@ const QUERY_KEYS = [
 
 function statusClass(status, closeReason) {
   if (status === "Open") return "status-Open";
-  // Gate 1.6.2 renamed the close reason "Completed" → "Success" (read-side is normalized).
   if (closeReason === "Success" || closeReason === "Authoritative") {
     return "status-Closed-success";
   }
@@ -146,8 +159,9 @@ function StatusFilter({ view, value, onChange }) {
   );
 }
 
-function ColumnFilter({ column, value, onChange }) {
+function ColumnFilter({ column, value, onChange, scopeOptions }) {
   if (column.filter === "select") {
+    const options = column.key === "scope" ? scopeOptions : column.options;
     return (
       <select
         aria-label={`Filter ${column.label}`}
@@ -155,7 +169,7 @@ function ColumnFilter({ column, value, onChange }) {
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="">All</option>
-        {column.options.map((opt) => (
+        {options.map((opt) => (
           <option key={opt} value={opt}>
             {opt}
           </option>
@@ -168,7 +182,7 @@ function ColumnFilter({ column, value, onChange }) {
     <input
       type="search"
       aria-label={`Filter ${column.label}`}
-      placeholder="Filter…"
+      placeholder={column.key === "summary" ? "Search…" : "Filter…"}
       value={value}
       onChange={(e) => onChange(e.target.value)}
     />
@@ -177,14 +191,12 @@ function ColumnFilter({ column, value, onChange }) {
 
 export function DocumentsPage({ view: viewKey = "documents" }) {
   const view = LIST_VIEWS[viewKey] || LIST_VIEWS.documents;
-  const isListView = viewKey === "documents";
   const [searchParams, setSearchParams] = useSearchParams();
   const [hydrated, setHydrated] = useState(false);
 
   useLayoutEffect(() => {
-    // Views start from a clean slate; only the Documents list restores filters.
-    if (isListView && !searchParams.toString()) {
-      const stored = loadDocsListQuery();
+    if (!searchParams.toString()) {
+      const stored = loadDocsListQuery(view.key);
       if (stored) {
         setSearchParams(new URLSearchParams(stored), { replace: true });
       }
@@ -192,12 +204,12 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     setHydrated(true);
     // Restore stored filters once on mount when the URL has none.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [view.key]);
 
   useEffect(() => {
-    if (!hydrated || !isListView) return;
-    saveDocsListQuery(searchParams.toString());
-  }, [hydrated, isListView, searchParams]);
+    if (!hydrated) return;
+    saveDocsListQuery(view.key, searchParams.toString());
+  }, [hydrated, view.key, searchParams]);
 
   const sort = searchParams.get("sort") || "due_date";
   const order = searchParams.get("order") === "desc" ? "desc" : "asc";
@@ -210,19 +222,35 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     ]) {
       next[key] = searchParams.get(key) || "";
     }
-    // Legacy values from the old With/Without toggle mean nothing as text.
-    if (next.due === "set" || next.due === "none") next.due = "";
     return next;
   }, [searchParams]);
 
+  const [qDraft, setQDraft] = useState(filters.q);
   const [pieces, setPieces] = useState([]);
   const [broken, setBroken] = useState([]);
   const [tip, setTip] = useState("");
+  const [total, setTotal] = useState(0);
+  const [truncated, setTruncated] = useState(false);
+  const [scopeOptions, setScopeOptions] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [summaryWidth, setSummaryWidth] = useState(loadSummaryWidth);
   const [resizingSummary, setResizingSummary] = useState(false);
   const summaryDragRef = useRef(null);
+
+  useEffect(() => {
+    setQDraft(filters.q);
+  }, [filters.q]);
+
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      if (qDraft === filters.q) return;
+      patchParams({ q: qDraft });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(handle);
+    // patchParams closes over searchParams; debounce only on draft text.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qDraft]);
 
   useEffect(() => {
     return () => {
@@ -281,6 +309,21 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const tags = await listScopeTags();
+        if (!cancelled) setScopeOptions(tags);
+      } catch (err) {
+        logError("Scope tags load failed", { message: err.message });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!hydrated) return;
     let cancelled = false;
     (async () => {
@@ -288,11 +331,13 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
       setError("");
       try {
         const params = buildListPiecesParams(view, { sort, order, filters });
-        const data = await listPieces(params);
+        const data = await listPiecesForView(view, params);
         if (!cancelled) {
           setPieces(Array.isArray(data?.pieces) ? data.pieces : []);
           setBroken(Array.isArray(data?.broken) ? data.broken : []);
           setTip(data?.tip || "");
+          setTotal(Number(data?.total) || 0);
+          setTruncated(Boolean(data?.truncated));
         }
       } catch (err) {
         logError("Documents load failed", { message: err.message });
@@ -315,47 +360,31 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     filters.beneficiary,
     filters.close_reason,
     filters.event,
+    filters.status,
+    filters.q,
+    filters.scope,
+    filters.due_before,
+    filters.due_after,
   ]);
 
   const visibleDocs = useMemo(() => {
     const idNeedle = filters.id.trim().toLowerCase();
-    const summaryNeedle = filters.summary.trim().toLowerCase();
-    const dueNeedle = filters.due.trim().toLowerCase();
-    // Graveyard: drop Authoritative when close_reason unset.
-    // Directory: always keep peer-cards. Tasks: always drop peer-cards.
-    const usePredicate =
-      typeof view.predicate === "function" &&
-      (view.predicateAlways || !filters[view.sub.key]);
-    return pieces.filter((doc) => {
-      if (usePredicate && !view.predicate(doc)) return false;
-      if (idNeedle && !String(doc.id || "").toLowerCase().includes(idNeedle)) {
-        return false;
-      }
-      if (
-        summaryNeedle &&
-        !summaryLine(doc).toLowerCase().includes(summaryNeedle)
-      ) {
-        return false;
-      }
-      if (dueNeedle && !String(doc.due_date || "").toLowerCase().includes(dueNeedle)) {
-        return false;
-      }
-      return true;
-    });
-  }, [
-    pieces,
-    view,
-    filters.id,
-    filters.summary,
-    filters.due,
-    filters.close_reason,
-    filters.event,
-  ]);
+    if (!idNeedle) return pieces;
+    return pieces.filter((doc) =>
+      String(doc.id || "").toLowerCase().includes(idNeedle)
+    );
+  }, [pieces, filters.id]);
 
   useEffect(() => {
     if (!hydrated || loading) return;
-    saveDocsListIds(visibleDocs.map((doc) => doc.id));
-  }, [hydrated, loading, visibleDocs]);
+    saveDocsListContext({
+      viewKey: view.key,
+      path: view.path,
+      title: view.title,
+      query: searchParams.toString(),
+      ids: visibleDocs.map((doc) => doc.id),
+    });
+  }, [hydrated, loading, visibleDocs, view, searchParams]);
 
   function patchParams(next) {
     const params = new URLSearchParams(searchParams);
@@ -375,13 +404,18 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     patchParams({ sort: field, order: "asc" });
   }
 
+  const overdue = filters.due_before === todayIsoDate() && !filters.due_after;
+
   return (
     <div className="page">
       <header className="page-header">
         <h2>{view.title}</h2>
         <p className="muted">
           {view.description}
-          {tip ? ` · tip ${tip.slice(0, 8)}` : ""}.
+          {tip ? ` · tip ${tip.slice(0, 8)}` : ""}
+          {` · ${visibleDocs.length} shown`}
+          {total ? ` / ${total}` : ""}
+          {truncated ? " · truncated" : ""}.
         </p>
       </header>
 
@@ -394,6 +428,37 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
       ) : null}
 
       <section className="panel">
+        <div className="toolbar list-toolbar">
+          <label>
+            Due after
+            <input
+              type="date"
+              value={filters.due_after}
+              onChange={(e) => patchParams({ due_after: e.target.value })}
+            />
+          </label>
+          <label>
+            Due before
+            <input
+              type="date"
+              value={filters.due_before}
+              onChange={(e) => patchParams({ due_before: e.target.value })}
+            />
+          </label>
+          <button
+            type="button"
+            className={`btn btn-ghost${overdue ? " is-active" : ""}`}
+            onClick={() =>
+              patchParams(
+                overdue
+                  ? { due_before: "", due_after: "" }
+                  : { due_before: todayIsoDate(), due_after: "" }
+              )
+            }
+          >
+            Overdue
+          </button>
+        </div>
         {loading ? <p className="muted">Loading…</p> : null}
         <div className="table-wrap">
           <table
@@ -428,15 +493,17 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
                           patchParams({ [view.sub.key]: value })
                         }
                       />
-                    ) : (
+                    ) : col.filter ? (
                       <ColumnFilter
                         column={col}
-                        value={filters[col.filterKey]}
-                        onChange={(value) =>
-                          patchParams({ [col.filterKey]: value })
-                        }
+                        value={col.key === "summary" ? qDraft : filters[col.filterKey]}
+                        scopeOptions={scopeOptions}
+                        onChange={(value) => {
+                          if (col.key === "summary") setQDraft(value);
+                          else patchParams({ [col.filterKey]: value });
+                        }}
                       />
-                    )}
+                    ) : null}
                   </th>
                 ))}
               </tr>
@@ -509,6 +576,7 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
             <tbody>
               {visibleDocs.map((doc) => {
                 const row = docsRowPresentation(viewKey, doc);
+                const warnings = listRowWarnings(doc);
                 return (
                 <tr
                   key={doc.id}
@@ -519,6 +587,15 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
                     <Link to={`/docs/${encodeURIComponent(doc.id)}`}>
                       {summaryLine(doc)}
                     </Link>
+                    <div className="row-flags">
+                      {doc.team_gated ? <span className="badge">team gated</span> : null}
+                      {doc.custody_only ? <span className="badge">custody only</span> : null}
+                      {warnings.map((warning) => (
+                        <span key={String(warning)} className="badge badge-warn">
+                          {String(warning)}
+                        </span>
+                      ))}
+                    </div>
                   </td>
                   <td>
                     <span className={`badge ${statusClass(doc.status, doc.close_reason)}`}>
@@ -526,7 +603,10 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
                       {doc.close_reason ? ` / ${doc.close_reason}` : ""}
                     </span>
                   </td>
-                  <td>{doc.due_date || "—"}</td>
+                  <td>
+                    {doc.due_date || "—"}
+                    {doc.time ? <div className="muted">{doc.time}</div> : null}
+                  </td>
                   <td>{ownerLabel(doc) || "—"}</td>
                   <td>
                     {doc.team ? (
@@ -543,6 +623,7 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
                     </DocLink>
                   </td>
                   <td>{beneficiaryOf(doc) || "—"}</td>
+                  <td>{doc.scope || "—"}</td>
                   <td>
                     <span className="badge">{doc.kind}</span>
                   </td>

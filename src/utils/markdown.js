@@ -50,10 +50,26 @@ export function documentToMarkdown(doc) {
     `team: ${doc.team ?? ""}`,
     `due_date: ${doc.due_date ?? ""}`,
     `time: ${doc.time ?? ""}`,
+    `scope: ${doc.scope ?? ""}`,
+    `peer_card: ${doc.peer_card ?? ""}`,
+    `inspired_by: ${doc.inspired_by ?? ""}`,
+    `duplicate_of: ${doc.duplicate_of ?? ""}`,
     `approved_by: ${doc.approved_by ?? ""}`,
+    `rev: ${doc.rev ?? ""}`,
     "---",
     "",
     documentBodyMarkdown(doc),
   ];
   return fm.join("\n");
+}
+
+/** Team roster ids from `## Links` `- member: <actor>` lines. */
+export function teamMembersFromLinks(links) {
+  const text = typeof links === "string" ? links : "";
+  const members = [];
+  for (const line of text.split("\n")) {
+    const match = /^\s*-\s*member:\s*(\S+)\s*$/.exec(line);
+    if (match) members.push(match[1]);
+  }
+  return members;
 }

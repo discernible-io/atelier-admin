@@ -589,7 +589,6 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
                     </Link>
                     <div className="row-flags">
                       {doc.team_gated ? <span className="badge">team gated</span> : null}
-                      {doc.custody_only ? <span className="badge">custody only</span> : null}
                       {warnings.map((warning) => (
                         <span key={String(warning)} className="badge badge-warn">
                           {String(warning)}

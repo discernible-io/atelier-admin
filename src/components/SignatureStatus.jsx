@@ -1,11 +1,16 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { logError } from "../utils/log";
 import {
+  FILESIGN_HASH_HELPER,
   FILESIGN_PASTE_HELPER,
   SIGNATURE_HELPER,
   actorOf,
+  filesignEnvelopeHash,
+  filesignHashesMatch,
   filesignPackage,
   filesignPasteJson,
+  filesignRequestHash,
   shortSha,
   signatureChipClass,
   signatureChipLabel,
@@ -63,6 +68,75 @@ export function SignatureClaim({ statement }) {
       <span className="muted">Signer’s claim</span>
       <p>“{statement}”</p>
     </blockquote>
+  );
+}
+
+export function SignatureHashCompare({ record }) {
+  const pkg = filesignPackage(record);
+  const expected = filesignEnvelopeHash(pkg);
+  const [computed, setComputed] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    setComputed("");
+    setError("");
+    if (!pkg) return undefined;
+    (async () => {
+      try {
+        const hash = await filesignRequestHash(pkg);
+        if (!cancelled) setComputed(hash);
+      } catch (err) {
+        logError("Filesign request hash failed", {
+          message: err.message,
+          operation: "signature.hash",
+        });
+        if (!cancelled) setError("Could not hash filesign.request in this browser.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pkg]);
+
+  if (!pkg) return null;
+
+  const match = computed ? filesignHashesMatch(computed, expected) : null;
+
+  return (
+    <div className="sig-hash">
+      <p className="muted">{FILESIGN_HASH_HELPER}</p>
+      <dl className="detail-list meta-grid">
+        <div>
+          <dt>Computed hash</dt>
+          <dd>
+            {error ? (
+              <span className="form-error">{error}</span>
+            ) : computed ? (
+              <code>{computed}</code>
+            ) : (
+              <span className="muted">Hashing…</span>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Envelope hash</dt>
+          <dd>{expected ? <code>{expected}</code> : "—"}</dd>
+        </div>
+        <div>
+          <dt>Comparison</dt>
+          <dd>
+            {match === true ? (
+              <span className="badge sig-chip sig-signed">Match</span>
+            ) : match === false ? (
+              <span className="badge sig-chip sig-failed">Mismatch</span>
+            ) : (
+              <span className="muted">—</span>
+            )}
+          </dd>
+        </div>
+      </dl>
+    </div>
   );
 }
 
@@ -158,6 +232,7 @@ export function SignatureDetail({ record, status, sha }) {
           <ReasonList reasons={record.reasons} />
         </>
       ) : null}
+      <SignatureHashCompare record={record} />
       <SignaturePackageBox record={record} />
       <p className="muted sig-helper">{SIGNATURE_HELPER}</p>
     </div>

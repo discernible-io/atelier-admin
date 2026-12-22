@@ -6,3 +6,4 @@
 - [ ] Piece history / feed / attestations read surfaces
 - [x] Filesign signature display on piece and history
 - [x] Copyable filesign package for independent verification (gate 4.0.13)
+- [x] Frontend SHA-256 of filesign.request compared with envelope.hash

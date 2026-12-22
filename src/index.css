@@ -924,6 +924,21 @@ code {
   gap: 0.5rem;
 }
 
+.sig-hash {
+  margin: 0.65rem 0;
+}
+
+.sig-hash p {
+  margin: 0 0 0.5rem;
+}
+
+.sig-hash code {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+}
+
 .sig-package {
   margin: 0.65rem 0;
 }

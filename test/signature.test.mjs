@@ -84,3 +84,44 @@ describe("filesign paste package", () => {
     assert.equal(filesignPasteJson(null), "");
   });
 });
+
+describe("filesign request hash", () => {
+  const request =
+    '{"base_sha":"5b4d72d43abf0d07cf30714d208314c3a907bc42","op":"event","type":"complete"}';
+  const expected =
+    "82128c3e78485ec23ab857961035a866342134abb43dd23f8fc977fd47875246";
+
+  it("hashes filesign.request to the envelope sha256", async () => {
+    const { filesignRequestHash, filesignEnvelopeHash, filesignHashesMatch } =
+      await load("src/utils/signature.js");
+    const pkg = {
+      envelope: { hashAlg: "sha256", hash: expected },
+      agentSig: "sig",
+      publicKey: "pub",
+      request,
+    };
+    const computed = await filesignRequestHash(pkg);
+    assert.equal(computed, expected);
+    assert.equal(filesignEnvelopeHash(pkg), expected);
+    assert.equal(filesignHashesMatch(computed, pkg.envelope.hash), true);
+  });
+
+  it("reports a mismatch when the envelope hash differs", async () => {
+    const { filesignRequestHash, filesignHashesMatch, normalizeFilesignHash } =
+      await load("src/utils/signature.js");
+    const computed = await filesignRequestHash({ request });
+    assert.equal(
+      filesignHashesMatch(computed, "sha256:" + expected),
+      true
+    );
+    assert.equal(normalizeFilesignHash("SHA256:" + expected), expected);
+    assert.equal(filesignHashesMatch(computed, "0".repeat(64)), false);
+    assert.equal(filesignHashesMatch("", expected), false);
+  });
+
+  it("returns an empty hash when request is missing", async () => {
+    const { filesignRequestHash } = await load("src/utils/signature.js");
+    assert.equal(await filesignRequestHash(null), "");
+    assert.equal(await filesignRequestHash({ request: "" }), "");
+  });
+});

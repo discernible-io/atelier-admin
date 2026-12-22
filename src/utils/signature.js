@@ -104,3 +104,39 @@ export function filesignPasteJson(pkg) {
     2
   );
 }
+
+export const FILESIGN_HASH_HELPER =
+  "SHA-256 of filesign.request, the canonical mutation bytes that were signed.";
+
+/** Lowercase hex digest, stripping an optional sha256: prefix. */
+export function normalizeFilesignHash(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^sha256:/, "");
+}
+
+export function filesignEnvelopeHash(pkg) {
+  return normalizeFilesignHash(pkg?.envelope?.hash);
+}
+
+export function filesignHashesMatch(computed, expected) {
+  const left = normalizeFilesignHash(computed);
+  const right = normalizeFilesignHash(expected);
+  return Boolean(left && right && left === right);
+}
+
+/** SHA-256 hex of UTF-8 text. Uses Web Crypto in the browser and in Node tests. */
+export async function sha256Hex(text) {
+  const bytes = new TextEncoder().encode(String(text ?? ""));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+/** Frontend hash of the signed filesign.request string. */
+export async function filesignRequestHash(pkg) {
+  if (!pkg || typeof pkg.request !== "string" || !pkg.request) return "";
+  return sha256Hex(pkg.request);
+}

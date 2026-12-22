@@ -133,13 +133,15 @@ function optionLabel(value) {
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
 }
 
-/** Status column select: locked to the view's fixed value, or a sub filter. */
+/** Status column select: Open/Closed, or a close-reason sub filter. */
 function StatusFilter({ view, value, onChange }) {
   const sub = view.sub;
-  if (sub.locked) {
+  const locked =
+    sub.locked || (sub.key === "event" ? view.apiParams.status || "Open" : "");
+  if (locked) {
     return (
-      <select aria-label="Filter Status" value={sub.locked} disabled>
-        <option value={sub.locked}>{sub.locked}</option>
+      <select aria-label="Filter Status" value={locked} disabled>
+        <option value={locked}>{locked}</option>
       </select>
     );
   }
@@ -156,6 +158,26 @@ function StatusFilter({ view, value, onChange }) {
         </option>
       ))}
     </select>
+  );
+}
+
+function EventFilter({ options, value, onChange }) {
+  return (
+    <label>
+      Last event
+      <select
+        aria-label="Filter last event"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">All</option>
+        {options.map((opt) => (
+          <option key={opt} value={opt}>
+            {optionLabel(opt)}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -458,6 +480,13 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
           >
             Overdue
           </button>
+          {view.sub.key === "event" ? (
+            <EventFilter
+              options={view.sub.options}
+              value={filters.event}
+              onChange={(value) => patchParams({ event: value })}
+            />
+          ) : null}
         </div>
         {loading ? <p className="muted">Loading…</p> : null}
         <div className="table-wrap">
@@ -488,7 +517,11 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
                     {col.key === "status" ? (
                       <StatusFilter
                         view={view}
-                        value={filters[view.sub.key]}
+                        value={
+                          view.sub.key === "event"
+                            ? view.apiParams.status || "Open"
+                            : filters[view.sub.key]
+                        }
                         onChange={(value) =>
                           patchParams({ [view.sub.key]: value })
                         }
@@ -587,14 +620,15 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
                     <Link to={`/docs/${encodeURIComponent(doc.id)}`}>
                       {summaryLine(doc)}
                     </Link>
-                    <div className="row-flags">
-                      {doc.team_gated ? <span className="badge">team gated</span> : null}
-                      {warnings.map((warning) => (
-                        <span key={String(warning)} className="badge badge-warn">
-                          {String(warning)}
-                        </span>
-                      ))}
-                    </div>
+                    {warnings.length ? (
+                      <div className="row-flags">
+                        {warnings.map((warning) => (
+                          <span key={String(warning)} className="badge badge-warn">
+                            {String(warning)}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                   </td>
                   <td>
                     <span className={`badge ${statusClass(doc.status, doc.close_reason)}`}>

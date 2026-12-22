@@ -208,7 +208,7 @@ export function mergePieceLists(lists, { sort = "due_date", order = "asc" } = {}
   return { tip, pieces, broken, total, truncated };
 }
 
-const ACTIONABLE_WARNING = /^(overdue_active|stale_claim)/;
+const ACTIONABLE_WARNING = /^stale_claim/;
 
 /** Warnings worth showing on a list row (skip closed-edit noise). */
 export function listRowWarnings(doc) {

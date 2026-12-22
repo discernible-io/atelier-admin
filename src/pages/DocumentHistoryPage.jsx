@@ -327,7 +327,7 @@ export function DocumentHistoryPage() {
                   ))}
                 </select>
               </label>
-              <label>
+              <label className="history-after">
                 After
                 <select
                   value={to}
@@ -373,6 +373,7 @@ export function DocumentHistoryPage() {
               sha={toRow.sha}
               context={{ surface: "history", id, sha: toRow.sha }}
               title="After revision"
+              className="history-after"
             />
           ) : null}
 

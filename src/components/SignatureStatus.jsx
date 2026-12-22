@@ -217,10 +217,16 @@ export function SignatureHeader({
   );
 }
 
-export function SignaturePanel({ record, sha, context, title = "Signature" }) {
+export function SignaturePanel({
+  record,
+  sha,
+  context,
+  title = "Signature",
+  className = "",
+}) {
   const status = signatureStatus(record, { ...context, sha });
   return (
-    <section className="panel sig-panel">
+    <section className={`panel sig-panel${className ? ` ${className}` : ""}`}>
       <h3>
         {title}{" "}
         <SignatureChip record={record} status={status} context={context} />

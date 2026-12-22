@@ -759,6 +759,12 @@ code {
   min-width: 14rem;
 }
 
+.history-after select,
+.panel.history-after {
+  background: rgba(197, 216, 230, 0.42);
+  border-color: var(--sky-deep);
+}
+
 .history-older {
   flex: 0 0 auto;
 }

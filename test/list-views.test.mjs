@@ -75,6 +75,26 @@ describe("list view presets", () => {
       true
     );
   });
+
+  it("maps teams to kind=team and optional Open/Closed status", async () => {
+    const { LIST_VIEWS, buildListPiecesParams } = await load(
+      "src/utils/listViews.js"
+    );
+    assert.deepEqual(buildListPiecesParams(LIST_VIEWS.teams, {}), {
+      sort: "due_date",
+      order: "asc",
+      kind: "team",
+    });
+    assert.deepEqual(
+      buildListPiecesParams(LIST_VIEWS.teams, { filters: { status: "Open" } }),
+      {
+        sort: "due_date",
+        order: "asc",
+        kind: "team",
+        status: "Open",
+      }
+    );
+  });
 });
 
 describe("pieces toQuery", () => {
@@ -137,6 +157,16 @@ describe("vendored atelier OpenAPI", () => {
     assert.ok(schemas.HistoryResponse.properties.next_before);
     const commit = schemas.HistoryCommit.properties;
     assert.ok(commit.sha && commit.actor && commit.type && commit.changed_fields);
+  });
+});
+
+describe("team roster parsing", () => {
+  it("reads member lines from Links", async () => {
+    const { teamMembersFromLinks } = await load("src/utils/markdown.js");
+    assert.deepEqual(
+      teamMembersFromLinks("- member: alice\n- webhook: https://example.test\n- member: bob\n"),
+      ["alice", "bob"]
+    );
   });
 });
 

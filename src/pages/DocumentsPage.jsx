@@ -315,6 +315,7 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     filters.beneficiary,
     filters.close_reason,
     filters.event,
+    filters.status,
   ]);
 
   const visibleDocs = useMemo(() => {

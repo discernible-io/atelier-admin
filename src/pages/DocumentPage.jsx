@@ -97,6 +97,10 @@ export function DocumentPage() {
   const markdown = useMemo(() => documentToMarkdown(doc), [doc]);
   const bodyMarkdown = useMemo(() => documentBodyMarkdown(doc), [doc]);
   const html = useMemo(() => renderMarkdown(bodyMarkdown), [bodyMarkdown]);
+  const members = useMemo(
+    () => (doc?.kind === "team" ? teamMembersFromLinks(doc.links) : []),
+    [doc]
+  );
 
   return (
     <div className="page">
@@ -223,6 +227,17 @@ export function DocumentPage() {
               </ul>
             ) : null}
           </section>
+
+          {members.length > 0 ? (
+            <section className="panel">
+              <h3>Roster</h3>
+              <ul className="roster-list">
+                {members.map((member) => (
+                  <li key={member}>{member}</li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           <section className="panel doc-panel">
             {showRaw ? (

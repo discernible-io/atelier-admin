@@ -802,6 +802,13 @@ code {
   color: var(--sky-deep);
 }
 
+.roster-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
 .sig-header {
   margin-top: 0.55rem;
 }

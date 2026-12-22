@@ -189,7 +189,15 @@ body.is-resizing-sidebar * {
 }
 
 .admin-main {
+  min-width: 0;
   padding: 1.5rem clamp(1rem, 3vw, 2.25rem) 2.5rem;
+}
+
+.page,
+.panel,
+.doc-panel {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .page-header {
@@ -626,6 +634,9 @@ code {
 .markdown-body {
   font-size: 0.98rem;
   line-height: 1.65;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .markdown-body > *:first-child {
@@ -664,7 +675,11 @@ code {
 }
 
 .markdown-body pre {
+  max-width: 100%;
   overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -681,6 +696,26 @@ code {
   border: 1px solid var(--line);
   border-radius: 3px;
   padding: 0.05rem 0.3rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.markdown-body table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.markdown-body th,
+.markdown-body td {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
 }
 
 .markdown-body hr {

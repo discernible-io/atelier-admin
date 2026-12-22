@@ -10,6 +10,13 @@ import {
   saveDocsListQuery,
 } from "../utils/docsListQuery";
 import { docsRowPresentation } from "../utils/dueDateTone";
+import {
+  gateListOrder,
+  gateListSort,
+  isClientListSort,
+  sortPiecesBySummary,
+  summarySortKey,
+} from "../utils/docsListSort";
 import { beneficiaryOf, ownerLabel } from "../utils/format";
 import { LIST_VIEWS, buildListPiecesParams } from "../utils/listViews";
 
@@ -43,7 +50,13 @@ function clampSummaryWidth(px) {
 }
 
 const COLUMNS = [
-  { key: "summary", label: "Summary", filter: "text", filterKey: "summary" },
+  {
+    key: "summary",
+    label: "Summary",
+    filter: "text",
+    filterKey: "summary",
+    sortable: true,
+  },
   {
     key: "status",
     label: "Status",
@@ -98,7 +111,7 @@ function statusClass(status, closeReason) {
 }
 
 function summaryLine(doc) {
-  return (doc.summary || "").trim().split("\n")[0] || "—";
+  return summarySortKey(doc) || "—";
 }
 
 function SortHeader({ field, label, sort, order, onSort }) {
@@ -201,6 +214,8 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
 
   const sort = searchParams.get("sort") || "due_date";
   const order = searchParams.get("order") === "desc" ? "desc" : "asc";
+  const apiSort = gateListSort(sort);
+  const apiOrder = gateListOrder(sort, order);
   const filters = useMemo(() => {
     const next = {};
     for (const key of [
@@ -287,7 +302,11 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
       setLoading(true);
       setError("");
       try {
-        const params = buildListPiecesParams(view, { sort, order, filters });
+        const params = buildListPiecesParams(view, {
+          sort: apiSort,
+          order: apiOrder,
+          filters,
+        });
         const data = await listPieces(params);
         if (!cancelled) {
           setPieces(Array.isArray(data?.pieces) ? data.pieces : []);
@@ -306,8 +325,8 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     };
   }, [
     hydrated,
-    sort,
-    order,
+    apiSort,
+    apiOrder,
     view,
     filters.kind,
     filters.owner,
@@ -327,7 +346,7 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
     const usePredicate =
       typeof view.predicate === "function" &&
       (view.predicateAlways || !filters[view.sub.key]);
-    return pieces.filter((doc) => {
+    const filtered = pieces.filter((doc) => {
       if (usePredicate && !view.predicate(doc)) return false;
       if (idNeedle && !String(doc.id || "").toLowerCase().includes(idNeedle)) {
         return false;
@@ -343,9 +362,13 @@ export function DocumentsPage({ view: viewKey = "documents" }) {
       }
       return true;
     });
+    if (isClientListSort(sort)) return sortPiecesBySummary(filtered, order);
+    return filtered;
   }, [
     pieces,
     view,
+    sort,
+    order,
     filters.id,
     filters.summary,
     filters.due,

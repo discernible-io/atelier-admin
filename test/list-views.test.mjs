@@ -59,6 +59,24 @@ describe("list view presets", () => {
     });
   });
 
+  it("keeps a summary list sort off the gate query", async () => {
+    const { LIST_VIEWS, buildListPiecesParams } = await load(
+      "src/utils/listViews.js"
+    );
+    assert.deepEqual(
+      buildListPiecesParams(LIST_VIEWS.documents, {
+        sort: "summary",
+        order: "desc",
+      }),
+      {
+        sort: "due_date",
+        order: "asc",
+        status: "Closed",
+        close_reason: "Authoritative",
+      }
+    );
+  });
+
   it("maps directory to peer_card=true&status=Open", async () => {
     const { LIST_VIEWS, buildListPiecesParams } = await load(
       "src/utils/listViews.js"

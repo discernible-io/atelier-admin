@@ -9,6 +9,7 @@
  * Tasks never includes Directory peer-cards (mutual exclusion).
  */
 
+import { gateListOrder, gateListSort } from "./docsListSort.js";
 import { isPeerCard } from "./peerCard.js";
 
 /**
@@ -106,8 +107,8 @@ export const LIST_VIEWS = {
  */
 export function buildListPiecesParams(view, { sort, order, filters = {} } = {}) {
   const params = {
-    sort: sort || "due_date",
-    order: order === "desc" ? "desc" : "asc",
+    sort: gateListSort(sort),
+    order: gateListOrder(sort, order),
     ...view.apiParams,
   };
 

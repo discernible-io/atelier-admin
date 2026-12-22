@@ -47,3 +47,40 @@ describe("signature status", () => {
     assert.equal(signatureChipLabel("unsigned"), "Unsigned");
   });
 });
+
+describe("filesign paste package", () => {
+  it("serializes the stored trailer package for independent verification", async () => {
+    const { filesignPackage, filesignPasteJson } = await load(
+      "src/utils/signature.js"
+    );
+    const record = {
+      attested: true,
+      verified: true,
+      filesign: {
+        envelope: { hash: "abc", claim: { type: "approval" } },
+        agentSig: "sig",
+        publicKey: "pub",
+        request: '{"op":"event"}',
+      },
+    };
+    const pkg = filesignPackage(record);
+    assert.equal(pkg.request, '{"op":"event"}');
+    const pasted = JSON.parse(filesignPasteJson(pkg));
+    assert.deepEqual(Object.keys(pasted), [
+      "envelope",
+      "agentSig",
+      "publicKey",
+      "request",
+    ]);
+    assert.equal(pasted.request, '{"op":"event"}');
+  });
+
+  it("omits a paste package when the trailer export is missing", async () => {
+    const { filesignPackage, filesignPasteJson } = await load(
+      "src/utils/signature.js"
+    );
+    assert.equal(filesignPackage({ attested: true, verified: true }), null);
+    assert.equal(filesignPackage({ filesign: { envelope: {} } }), null);
+    assert.equal(filesignPasteJson(null), "");
+  });
+});

@@ -27,8 +27,8 @@ Pairs with the Atelier gate API (`GET /v1/pieces`, `GET /v1/pieces/:id`, `GET /v
 | `/graveyard` | Other closed pieces |
 | `/directory` | Open peer-cards (`GET /v1/pieces?peer_card=true&status=Open`) |
 | `/teams` | Team pieces (`GET /v1/pieces?kind=team`) |
-| `/docs/:id` | Markdown piece view (`GET /v1/pieces/:id`) with Filesign status for that revision |
-| `/docs/:id/history` | Timeline + diff (`GET /v1/pieces/:id/history`, `GET /v1/pieces/:id/diff`) with Filesign status on the selected revisions |
+| `/docs/:id` | Markdown piece view (`GET /v1/pieces/:id`) with Filesign status and a copyable `signature.filesign` package for that revision |
+| `/docs/:id/history` | Timeline + diff (`GET /v1/pieces/:id/history`, `GET /v1/pieces/:id/diff`) with Filesign status and the stored package on the selected After revision |
 
 ---
 

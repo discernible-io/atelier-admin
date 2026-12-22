@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  FILESIGN_PASTE_HELPER,
   SIGNATURE_HELPER,
   actorOf,
+  filesignPackage,
+  filesignPasteJson,
   shortSha,
   signatureChipClass,
   signatureChipLabel,
@@ -63,6 +66,46 @@ export function SignatureClaim({ statement }) {
   );
 }
 
+export function SignaturePackageBox({ record }) {
+  const pkg = filesignPackage(record);
+  const [copied, setCopied] = useState(false);
+  const textRef = useRef(null);
+  if (!pkg) return null;
+  const text = filesignPasteJson(pkg);
+
+  async function copyPackage() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      textRef.current?.focus();
+      textRef.current?.select();
+      setCopied(false);
+    }
+    window.setTimeout(() => setCopied(false), 1600);
+  }
+
+  return (
+    <div className="sig-package">
+      <div className="sig-package-head">
+        <p className="muted">{FILESIGN_PASTE_HELPER}</p>
+        <button type="button" className="btn btn-ghost" onClick={copyPackage}>
+          {copied ? "Copied" : "Copy package"}
+        </button>
+      </div>
+      <textarea
+        ref={textRef}
+        className="sig-package-text"
+        readOnly
+        spellCheck={false}
+        value={text}
+        aria-label="Filesign package JSON"
+        onFocus={(event) => event.target.select()}
+      />
+    </div>
+  );
+}
+
 export function SignatureDetail({ record, status, sha }) {
   const actor = actorOf(record);
   const who = record?.who;
@@ -115,6 +158,7 @@ export function SignatureDetail({ record, status, sha }) {
           <ReasonList reasons={record.reasons} />
         </>
       ) : null}
+      <SignaturePackageBox record={record} />
       <p className="muted sig-helper">{SIGNATURE_HELPER}</p>
     </div>
   );

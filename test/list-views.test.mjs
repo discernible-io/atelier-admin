@@ -120,7 +120,7 @@ describe("vendored atelier OpenAPI", () => {
     );
     assert.ok(swagger.paths["/v1/batch"]);
     assert.ok(swagger.paths["/v1/pieces"]);
-    assert.equal(swagger.info["x-skill"].version, "1.9.6");
+    assert.equal(swagger.info["x-skill"].version, "4.0.13");
   });
 
   it("lists with beneficiary, peer_card, and owner/due set filters", () => {
@@ -157,6 +157,9 @@ describe("vendored atelier OpenAPI", () => {
     assert.ok(schemas.HistoryResponse.properties.next_before);
     const commit = schemas.HistoryCommit.properties;
     assert.ok(commit.sha && commit.actor && commit.type && commit.changed_fields);
+    assert.ok(commit.filesign);
+    assert.ok(schemas.FilesignPackage.properties.request);
+    assert.ok(swagger.paths["/v1/pieces/{id}/attestations"]);
   });
 });
 

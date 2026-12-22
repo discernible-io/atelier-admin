@@ -883,6 +883,37 @@ code {
   gap: 0.5rem;
 }
 
+.sig-package {
+  margin: 0.65rem 0;
+}
+
+.sig-package-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sig-package-head p {
+  margin: 0;
+  flex: 1 1 16rem;
+}
+
+.sig-package-text {
+  display: block;
+  width: 100%;
+  min-height: 12rem;
+  margin-top: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--panel);
+  color: inherit;
+  font: 0.78rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  resize: vertical;
+}
+
 /* Unified diff — deletions in red, additions in bold */
 .diff-panel h3 {
   display: flex;

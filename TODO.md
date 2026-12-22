@@ -5,3 +5,4 @@
 - [x] List views use gate presets (`owner_set` / `due_date_set` / `close_reason`) instead of deprecated `GET /v1/views/*`
 - [ ] Piece history / feed / attestations read surfaces
 - [x] Filesign signature display on piece and history
+- [x] Copyable filesign package for independent verification (gate 4.0.13)

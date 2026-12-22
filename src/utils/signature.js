@@ -77,3 +77,30 @@ export function statusCopy(status, who) {
   if (status === "failed") return SIGNATURE_COPY.failed;
   return SIGNATURE_COPY.unsigned;
 }
+
+export const FILESIGN_PASTE_HELPER =
+  "Copy this identyclaw.filesign.v1 package for independent verification. Hash filesign.request, not the markdown body.";
+
+/** Stored trailer package from a signed read row, or null. */
+export function filesignPackage(record) {
+  const pkg = record?.filesign;
+  if (!pkg || typeof pkg !== "object") return null;
+  if (!pkg.envelope || typeof pkg.envelope !== "object") return null;
+  if (!pkg.agentSig || !pkg.publicKey || !pkg.request) return null;
+  return pkg;
+}
+
+/** Pretty JSON a relying party can paste into a filesign verifier. */
+export function filesignPasteJson(pkg) {
+  if (!pkg) return "";
+  return JSON.stringify(
+    {
+      envelope: pkg.envelope,
+      agentSig: pkg.agentSig,
+      publicKey: pkg.publicKey,
+      request: pkg.request,
+    },
+    null,
+    2
+  );
+}

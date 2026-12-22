@@ -108,7 +108,7 @@ export function SignatureHashCompare({ record }) {
       <p className="muted">{FILESIGN_HASH_HELPER}</p>
       <dl className="detail-list meta-grid">
         <div>
-          <dt>Computed hash</dt>
+          <dt>Browser-side Computed hash</dt>
           <dd>
             {error ? (
               <span className="form-error">{error}</span>

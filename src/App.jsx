@@ -6,8 +6,6 @@ import { LoginPage } from "./pages/LoginPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
 import { DocumentPage } from "./pages/DocumentPage";
 import { DocumentHistoryPage } from "./pages/DocumentHistoryPage";
-import { FeedPage } from "./pages/FeedPage";
-import { WatchesPage } from "./pages/WatchesPage";
 
 export default function App() {
   return (
@@ -23,8 +21,6 @@ export default function App() {
               <Route path="tasks" element={<DocumentsPage view="tasks" />} />
               <Route path="backlog" element={<DocumentsPage view="backlog" />} />
               <Route path="teams" element={<DocumentsPage view="teams" />} />
-              <Route path="feed" element={<FeedPage />} />
-              <Route path="watches" element={<WatchesPage />} />
               <Route path="docs/:id" element={<DocumentPage />} />
               <Route path="docs/:id/history" element={<DocumentHistoryPage />} />
             </Route>

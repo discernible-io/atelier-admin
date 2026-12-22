@@ -165,14 +165,6 @@ export function SignatureHeader({
             {shortSha(signedPointer.seq)}
           </Link>{" "}
           by {signedPointer.who || signedPointer.by || "—"}
-          {" · "}
-          <Link
-            to={`/docs/${encodeURIComponent(pieceId)}?at=${encodeURIComponent(
-              signedPointer.seq
-            )}`}
-          >
-            open revision
-          </Link>
         </p>
       ) : null}
       {open ? <SignatureDetail record={record} status={status} sha={rev} /> : null}

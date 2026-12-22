@@ -25,14 +25,9 @@ describe("signature status", () => {
   });
 
   it("treats missing attested as a contract miss and renders Unsigned", async () => {
-    const { signatureStatus, feedAttestedStatus } = await load(
-      "src/utils/signature.js"
-    );
+    const { signatureStatus } = await load("src/utils/signature.js");
     assert.equal(signatureStatus({ who: "alice" }, { surface: "test" }), "unsigned");
     assert.equal(signatureStatus(null, { surface: "test" }), "unsigned");
-    assert.equal(feedAttestedStatus({ piece: "x" }, { surface: "feed" }), "unsigned");
-    assert.equal(feedAttestedStatus({ attested: true }), "signed");
-    assert.equal(feedAttestedStatus({ attested: false }), "unsigned");
   });
 
   it("keeps a verified chip Signed when the offline API-challenge reason is present", async () => {
@@ -50,40 +45,5 @@ describe("signature status", () => {
     assert.equal(signatureChipLabel("signed"), "Signed");
     assert.equal(signatureChipLabel("failed"), "Signature failed");
     assert.equal(signatureChipLabel("unsigned"), "Unsigned");
-  });
-
-  it("joins attestations on sha, never on type", async () => {
-    const { joinHistoryAttestation } = await load("src/utils/signature.js");
-    const commit = {
-      sha: "abc123",
-      type: "patch",
-      actor: "git-actor",
-      attested: true,
-    };
-    const wrongTypeMatch = {
-      seq: "other",
-      type: "patch",
-      attested: true,
-      who: "signer",
-      verified: true,
-    };
-    assert.equal(
-      joinHistoryAttestation(commit, wrongTypeMatch).who,
-      undefined
-    );
-    const joined = joinHistoryAttestation(commit, {
-      seq: "abc123",
-      type: "M",
-      by: "git-actor",
-      attested: true,
-      who: "rodit-signer",
-      claimType: "authorship",
-      verified: true,
-      reasons: ["ok"],
-    });
-    assert.equal(joined.who, "rodit-signer");
-    assert.equal(joined.verified, true);
-    assert.equal(joined.type, "patch");
-    assert.equal(joined.actor, "git-actor");
   });
 });

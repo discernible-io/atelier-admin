@@ -21,16 +21,14 @@ Pairs with the Atelier gate API (`GET /v1/pieces`, `GET /v1/pieces/:id`, `GET /v
 | Path | Surface |
 | --- | --- |
 | `/login` | SPA admin user/password (`auth_basic`) → session probe (`GET /v1/tip`) |
-| `/tasks` | Active work (`GET /v1/pieces?kind=work&status=Open&owner_set=true&due_date_set=true&peer_card=false`) |
+| `/tasks` | Active work (`GET /v1/pieces?status=Open&owner_set=true&due_date_set=true&peer_card=false`) |
 | `/backlog` | Unowned open (`GET /v1/pieces?status=Open&owner_set=false`) |
 | `/` | Authoritative closed pieces |
-| `/graveyard` | Other closed pieces (`close_reason` Success / Abandoned / Duplicated) |
+| `/graveyard` | Other closed pieces |
 | `/directory` | Open peer-cards (`GET /v1/pieces?peer_card=true&status=Open`) |
 | `/teams` | Team pieces (`GET /v1/pieces?kind=team`) |
-| `/feed` | Change feed with per-event Filesign presence chips, feed health, workflow drift |
-| `/watches` | Read-only feed watches (`GET /v1/feed/watches`) |
-| `/docs/:id` | Markdown piece view (`GET /v1/pieces/:id`, optional `?at=<sha>`) with Filesign status for that revision |
-| `/docs/:id/history` | Timeline, per-commit Filesign chips, and diff (`GET /v1/pieces/:id/history`, `GET /v1/pieces/:id/attestations`, `GET /v1/pieces/:id/diff`) |
+| `/docs/:id` | Markdown piece view (`GET /v1/pieces/:id`) with Filesign status for that revision |
+| `/docs/:id/history` | Timeline + diff (`GET /v1/pieces/:id/history`, `GET /v1/pieces/:id/diff`) with Filesign status on the selected revisions |
 
 ---
 

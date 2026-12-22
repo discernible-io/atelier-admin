@@ -44,7 +44,6 @@ function noteAttestedMiss(context) {
  * unsigned / signed / failed.
  * Missing `attested` is a contract miss: log once and render Unsigned.
  * When attested is true, verified true is Signed; otherwise Signature failed.
- * An informational offline API-challenge reason does not change a verified chip.
  */
 export function signatureStatus(record, context = {}) {
   if (!record || typeof record.attested !== "boolean") {
@@ -54,15 +53,6 @@ export function signatureStatus(record, context = {}) {
   if (record.attested !== true) return "unsigned";
   if (record.verified === true) return "signed";
   return "failed";
-}
-
-/** Feed chips are presence-only. Verification lives on history / attestations. */
-export function feedAttestedStatus(event, context = {}) {
-  if (!event || typeof event.attested !== "boolean") {
-    noteAttestedMiss({ ...context, surface: context.surface || "feed" });
-    return "unsigned";
-  }
-  return event.attested === true ? "signed" : "unsigned";
 }
 
 export function signatureChipLabel(status) {
@@ -86,26 +76,4 @@ export function statusCopy(status, who) {
   if (status === "signed") return signedCopy(who);
   if (status === "failed") return SIGNATURE_COPY.failed;
   return SIGNATURE_COPY.unsigned;
-}
-
-/**
- * Join a history commit to an attestation row on sha/seq.
- * History `type` is semantic; attestation `type` is git A/M/D — never join on type.
- * History `attested` stays the history value; signer fields fill only when history omitted them.
- */
-export function joinHistoryAttestation(commit, attestation) {
-  if (!commit) return null;
-  if (!attestation || attestation.seq !== commit.sha) {
-    return { ...commit, actor: actorOf(commit) };
-  }
-  return {
-    ...commit,
-    actor: actorOf(commit) || attestation.by || "",
-    by: commit.by || attestation.by,
-    who: commit.who ?? attestation.who,
-    claimType: commit.claimType ?? attestation.claimType,
-    claimStatement: commit.claimStatement ?? attestation.claimStatement,
-    verified: commit.verified ?? attestation.verified,
-    reasons: commit.reasons ?? attestation.reasons,
-  };
 }

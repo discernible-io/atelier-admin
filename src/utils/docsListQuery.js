@@ -1,56 +1,38 @@
-const QUERY_PREFIX = "atelier-admin.listQuery.";
-const CONTEXT_KEY = "atelier-admin.docsListContext";
+const STORAGE_KEY = "atelier-admin.docsListQuery";
 const IDS_KEY = "atelier-admin.docsListIds";
 
-function readSession(key) {
+/** Read the last Documents list query string (without leading `?`). */
+export function loadDocsListQuery() {
   try {
-    return sessionStorage.getItem(key) || "";
+    return sessionStorage.getItem(STORAGE_KEY) || "";
   } catch {
     return "";
   }
 }
 
-function writeSession(key, value) {
+/** Persist the Documents list query string so filters survive navigation. */
+export function saveDocsListQuery(search) {
   try {
-    if (value) sessionStorage.setItem(key, value);
-    else sessionStorage.removeItem(key);
+    const value = String(search || "").replace(/^\?/, "");
+    if (value) sessionStorage.setItem(STORAGE_KEY, value);
+    else sessionStorage.removeItem(STORAGE_KEY);
   } catch {
     /* ignore quota / private mode */
   }
 }
 
-/** Read the stored query string for a list view (without leading `?`). */
-export function loadDocsListQuery(viewKey = "documents") {
-  return readSession(`${QUERY_PREFIX}${viewKey}`);
-}
-
-/** Persist a list view query so filters survive navigation. */
-export function saveDocsListQuery(viewKey, search) {
-  const value = String(search || "").replace(/^\?/, "");
-  writeSession(`${QUERY_PREFIX}${viewKey}`, value);
-}
-
-/** Persist the visible list order and originating view for prev/next browsing. */
-export function saveDocsListContext({ viewKey, path, title, query, ids } = {}) {
-  const list = Array.isArray(ids) ? ids.map(String).filter(Boolean) : [];
+/** Persist the visible list order for prev/next browsing on a document. */
+export function saveDocsListIds(ids) {
   try {
+    const list = Array.isArray(ids) ? ids.map(String).filter(Boolean) : [];
     if (list.length) sessionStorage.setItem(IDS_KEY, JSON.stringify(list));
     else sessionStorage.removeItem(IDS_KEY);
-    sessionStorage.setItem(
-      CONTEXT_KEY,
-      JSON.stringify({
-        viewKey: viewKey || "documents",
-        path: path || "/",
-        title: title || "Documents",
-        query: String(query || "").replace(/^\?/, ""),
-      })
-    );
   } catch {
     /* ignore quota / private mode */
   }
 }
 
-/** Ordered document ids from the last list view. */
+/** Ordered document ids from the last Documents list view. */
 export function loadDocsListIds() {
   try {
     const raw = sessionStorage.getItem(IDS_KEY);
@@ -59,17 +41,6 @@ export function loadDocsListIds() {
     return Array.isArray(parsed) ? parsed.map(String) : [];
   } catch {
     return [];
-  }
-}
-
-function loadDocsListContext() {
-  try {
-    const raw = sessionStorage.getItem(CONTEXT_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch {
-    return null;
   }
 }
 
@@ -88,15 +59,8 @@ export function docsListNeighbors(id) {
   };
 }
 
-/** Path back to the last list view with stored filters. */
+/** Path back to the Documents list with stored filters. */
 export function docsListPath() {
-  const ctx = loadDocsListContext();
-  const path = ctx?.path || "/";
-  const query = ctx?.query || loadDocsListQuery(ctx?.viewKey || "documents");
-  return query ? `${path}?${query}` : path;
-}
-
-/** Title of the last list view, for breadcrumbs. */
-export function docsListTitle() {
-  return loadDocsListContext()?.title || "Documents";
+  const query = loadDocsListQuery();
+  return query ? `/?${query}` : "/";
 }

@@ -1,16 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { getPiece } from "../api/pieces";
 import { DocLink } from "../components/DocLink";
 import { SignatureHeader } from "../components/SignatureStatus";
 import { formatApiError } from "../utils/errors";
 import { logError } from "../utils/log";
-import { shortSha } from "../utils/signature";
-import {
-  docsListNeighbors,
-  docsListPath,
-  docsListTitle,
-} from "../utils/docsListQuery";
+import { docsListNeighbors, docsListPath } from "../utils/docsListQuery";
 import { beneficiaryOf, ownerLabel } from "../utils/format";
 import {
   documentBodyMarkdown,
@@ -40,12 +35,9 @@ function pathForDisplay(doc) {
 
 export function DocumentPage() {
   const { id } = useParams();
-  const [searchParams] = useSearchParams();
-  const at = searchParams.get("at") || "";
   const navigate = useNavigate();
   const [doc, setDoc] = useState(null);
   const [signature, setSignature] = useState(null);
-  const [lastSigned, setLastSigned] = useState(null);
   const [warnings, setWarnings] = useState([]);
   const [tip, setTip] = useState("");
   const [error, setError] = useState("");
@@ -53,8 +45,6 @@ export function DocumentPage() {
   const [showRaw, setShowRaw] = useState(false);
 
   const neighbors = useMemo(() => docsListNeighbors(id), [id]);
-  const listTitle = docsListTitle();
-  const historical = Boolean(at);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,13 +52,10 @@ export function DocumentPage() {
       setLoading(true);
       setError("");
       try {
-        const data = await getPiece(id, at ? { at } : {});
+        const data = await getPiece(id);
         if (!cancelled) {
           setDoc(data?.piece || null);
           setSignature(data?.signature || null);
-          setLastSigned(
-            data?.signature?.last_signed || data?.last_signed || null
-          );
           setWarnings(Array.isArray(data?.warnings) ? data.warnings : []);
           setTip(data?.tip || "");
         }
@@ -77,7 +64,6 @@ export function DocumentPage() {
         if (!cancelled) {
           setDoc(null);
           setSignature(null);
-          setLastSigned(null);
           setError(formatApiError(err));
         }
       } finally {
@@ -87,11 +73,10 @@ export function DocumentPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, at]);
+  }, [id]);
 
   useEffect(() => {
     function onKeyDown(event) {
-      if (historical) return;
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
@@ -107,23 +92,18 @@ export function DocumentPage() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [historical, navigate, neighbors.nextId, neighbors.prevId]);
+  }, [navigate, neighbors.nextId, neighbors.prevId]);
 
   const markdown = useMemo(() => documentToMarkdown(doc), [doc]);
   const bodyMarkdown = useMemo(() => documentBodyMarkdown(doc), [doc]);
   const html = useMemo(() => renderMarkdown(bodyMarkdown), [bodyMarkdown]);
-  const members = useMemo(
-    () => (doc?.kind === "team" ? teamMembersFromLinks(doc.links) : []),
-    [doc]
-  );
-  const events = Array.isArray(doc?.events) ? doc.events : [];
 
   return (
     <div className="page">
       <header className="page-header doc-header">
         <div>
           <p className="crumb">
-            <Link to={docsListPath()}>{listTitle}</Link>
+            <Link to={docsListPath()}>Documents</Link>
             {neighbors.index >= 0 ? (
               <span className="muted">
                 {" "}
@@ -134,47 +114,48 @@ export function DocumentPage() {
           <h2>{doc?.id || id}</h2>
           <p className="muted">
             {doc?.kind || "document"}
-            {doc?.rev ? ` · rev ${shortSha(doc.rev)}` : ""}
             {tip ? ` · tip ${tip.slice(0, 8)}` : ""}
           </p>
           {doc ? (
             <SignatureHeader
               record={signature}
               lastSigned={
-                signature && signature.attested === true ? null : lastSigned
+                signature && signature.attested === true
+                  ? null
+                  : signature?.last_signed || null
               }
               pieceId={id}
-              viewedSha={at || doc.rev || signature?.rev}
+              viewedSha={doc.rev || signature?.rev}
               context={{ surface: "piece", id }}
             />
           ) : null}
         </div>
         <div className="btn-row">
           <Link
-            className={`btn btn-ghost${neighbors.prevId && !historical ? "" : " is-disabled"}`}
+            className={`btn btn-ghost${neighbors.prevId ? "" : " is-disabled"}`}
             to={
-              neighbors.prevId && !historical
+              neighbors.prevId
                 ? `/docs/${encodeURIComponent(neighbors.prevId)}`
                 : "#"
             }
-            aria-disabled={!neighbors.prevId || historical}
+            aria-disabled={!neighbors.prevId}
             onClick={(e) => {
-              if (!neighbors.prevId || historical) e.preventDefault();
+              if (!neighbors.prevId) e.preventDefault();
             }}
             title="Previous document (←)"
           >
             ← Prev
           </Link>
           <Link
-            className={`btn btn-ghost${neighbors.nextId && !historical ? "" : " is-disabled"}`}
+            className={`btn btn-ghost${neighbors.nextId ? "" : " is-disabled"}`}
             to={
-              neighbors.nextId && !historical
+              neighbors.nextId
                 ? `/docs/${encodeURIComponent(neighbors.nextId)}`
                 : "#"
             }
-            aria-disabled={!neighbors.nextId || historical}
+            aria-disabled={!neighbors.nextId}
             onClick={(e) => {
-              if (!neighbors.nextId || historical) e.preventDefault();
+              if (!neighbors.nextId) e.preventDefault();
             }}
             title="Next document (→)"
           >
@@ -195,19 +176,9 @@ export function DocumentPage() {
           >
             History
           </Link>
-          {historical ? (
-            <Link className="btn btn-ghost" to={`/docs/${encodeURIComponent(id)}`}>
-              Current tip
-            </Link>
-          ) : null}
         </div>
       </header>
 
-      {historical ? (
-        <p className="history-banner" role="status">
-          Historical read at {shortSha(at)} — this is not the current tip.
-        </p>
-      ) : null}
       {error ? <p className="form-error">{error}</p> : null}
       {loading ? <p className="muted">Loading…</p> : null}
 
@@ -218,7 +189,6 @@ export function DocumentPage() {
             <dl className="detail-list meta-grid">
               <MetaRow label="Status" value={doc.status} />
               <MetaRow label="Due date" value={doc.due_date} />
-              <MetaRow label="Time" value={doc.time} />
               <MetaRow label="Owner" value={ownerLabel(doc)} />
               <MetaRow
                 label="Team"
@@ -236,38 +206,13 @@ export function DocumentPage() {
                 label="Beneficiary"
                 value={!doc.owner ? beneficiaryOf(doc) : ""}
               />
-              <MetaRow label="Scope" value={doc.scope} />
-              <MetaRow
-                label="Peer card"
-                value={doc.peer_card === true ? "yes" : doc.peer_card === false ? "no" : ""}
-              />
-              <MetaRow
-                label="Inspired by"
-                value={
-                  doc.inspired_by ? (
-                    <DocLink id={doc.inspired_by}>{doc.inspired_by}</DocLink>
-                  ) : (
-                    ""
-                  )
-                }
-              />
-              <MetaRow
-                label="Duplicate of"
-                value={
-                  doc.duplicate_of ? (
-                    <DocLink id={doc.duplicate_of}>{doc.duplicate_of}</DocLink>
-                  ) : (
-                    ""
-                  )
-                }
-              />
               <MetaRow label="Close reason" value={doc.close_reason} />
+              <MetaRow label="Time" value={doc.time} />
               <MetaRow
                 label="Rodit id"
                 value={doc.rodit_id && doc.rodit_id !== doc.owner ? doc.rodit_id : ""}
               />
               <MetaRow label="Approved by" value={doc.approved_by} />
-              <MetaRow label="Rev" value={doc.rev} title={doc.rev} />
               <MetaRow label="Path" value={pathForDisplay(doc)} />
             </dl>
             {warnings.length > 0 ? (
@@ -278,32 +223,6 @@ export function DocumentPage() {
               </ul>
             ) : null}
           </section>
-
-          {members.length > 0 ? (
-            <section className="panel">
-              <h3>Roster</h3>
-              <ul className="roster-list">
-                {members.map((member) => (
-                  <li key={member}>{member}</li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-
-          {events.length > 0 ? (
-            <section className="panel">
-              <h3>Events</h3>
-              <ol className="event-timeline">
-                {events.map((event, index) => (
-                  <li key={`${event?.type || "event"}-${event?.at || index}`}>
-                    <span className="badge">{event?.type || "event"}</span>
-                    <span>{event?.by || event?.actor || "—"}</span>
-                    <span className="muted">{event?.at || ""}</span>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
 
           <section className="panel doc-panel">
             {showRaw ? (

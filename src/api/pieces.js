@@ -1,6 +1,5 @@
 import { api } from "./client";
 import { toQuery } from "../utils/piecesQuery";
-import { listQueriesForView, mergePieceLists } from "../utils/listViews";
 
 const SORT_FIELDS = [
   "due_date",
@@ -27,34 +26,10 @@ export async function listPieces(params = {}) {
   return api.get(`/v1/pieces${toQuery(params)}`);
 }
 
-/** List a view, expanding graveyard into one request per close_reason. */
-export async function listPiecesForView(view, params = {}) {
-  const queries = listQueriesForView(view, params);
-  if (queries.length === 1) return listPieces(queries[0]);
-  const results = await Promise.all(queries.map((query) => listPieces(query)));
-  return mergePieceLists(results, {
-    sort: params.sort,
-    order: params.order,
-  });
-}
-
-/** Unique scope tags from scoped pieces (GET /v1/pieces?scope_set=true). */
-export async function listScopeTags() {
-  const data = await listPieces({ scope_set: true });
-  const tags = new Set();
-  for (const doc of data?.pieces || []) {
-    const scope = String(doc?.scope || "").trim();
-    if (scope) tags.add(scope);
-  }
-  return [...tags].sort((a, b) => a.localeCompare(b));
-}
-
-/** Read one piece by id (GET /v1/pieces/:id). Pass `at` for a historical read. */
-export async function getPiece(id, { at } = {}) {
+/** Read one piece by id (GET /v1/pieces/:id). */
+export async function getPiece(id) {
   if (!api.enabled) throw new Error("API not configured");
-  return api.get(
-    `/v1/pieces/${encodeURIComponent(id)}${toQuery(at ? { at } : {})}`
-  );
+  return api.get(`/v1/pieces/${encodeURIComponent(id)}`);
 }
 
 /** Git + frontmatter event history for a piece (GET /v1/pieces/:id/history). */
@@ -72,16 +47,6 @@ export async function getPieceDiff(id, from, to) {
   if (!api.enabled) throw new Error("API not configured");
   return api.get(
     `/v1/pieces/${encodeURIComponent(id)}/diff${toQuery({ from, to })}`
-  );
-}
-
-/** Filesign verification trail (GET /v1/pieces/:id/attestations). */
-export async function getPieceAttestations(id, { limit = 50, before } = {}) {
-  if (!api.enabled) throw new Error("API not configured");
-  const params = { limit: Math.min(Number(limit) || 50, 200) };
-  if (before) params.before = before;
-  return api.get(
-    `/v1/pieces/${encodeURIComponent(id)}/attestations${toQuery(params)}`
   );
 }
 

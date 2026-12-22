@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { APP_TITLE, DEPLOY_LABEL } from "../../config/env";
-import { loadDocsListQuery } from "../../utils/docsListQuery";
-import { getSkillChangelog } from "../../api/gate";
+import { docsListPath } from "../../utils/docsListQuery";
 
 const SIDEBAR_WIDTH_KEY = "atelier-admin.sidebarWidth";
 const DEFAULT_SIDEBAR_PX = 248; // ~15.5rem
@@ -41,31 +40,12 @@ function clampSidebarWidth(px, viewportWidth = window.innerWidth) {
 export function AdminShell() {
   const { user, logout } = useAuth();
   useLocation(); // keep Documents link in sync with list query
-  const documentsQuery = loadDocsListQuery("documents");
-  const documentsTo = documentsQuery ? `/?${documentsQuery}` : "/";
+  const documentsTo = docsListPath();
   const navClass = ({ isActive }) => (isActive ? "nav-link is-active" : "nav-link");
 
   const dragRef = useRef(null);
   const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
   const [dragging, setDragging] = useState(false);
-  const [skillVersion, setSkillVersion] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const changelog = await getSkillChangelog();
-        if (!cancelled && changelog?.version) {
-          setSkillVersion(String(changelog.version));
-        }
-      } catch {
-        /* sidebar version is optional */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     const onResize = () => {
@@ -160,18 +140,11 @@ export function AdminShell() {
           <NavLink to="/teams" className={navClass}>
             Teams
           </NavLink>
-          <NavLink to="/feed" className={navClass}>
-            Feed
-          </NavLink>
-          <NavLink to="/watches" className={navClass}>
-            Watches
-          </NavLink>
         </nav>
         <div className="sidebar-footer">
           <p className="user-email">
             {user?.actor || "session"}
             {user?.tip ? ` · tip ${String(user.tip).slice(0, 8)}` : ""}
-            {skillVersion ? ` · skill ${skillVersion}` : ""}
           </p>
           <button type="button" className="btn btn-ghost" onClick={() => logout()}>
             Sign out
